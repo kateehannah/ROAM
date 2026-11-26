@@ -1,0 +1,746 @@
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'profile_screen.dart';
+import 'package:dotted_border/dotted_border.dart';
+import 'schedule_screen.dart';
+import 'examination_screen.dart';
+import 'floor_map_screen.dart';
+import 'alerts_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  final bool hasValidBlock;
+
+  const HomeScreen({
+    super.key,
+    this.hasValidBlock = true,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late bool _hasValidBlock;
+late String _currentBlock;
+
+@override
+void initState() {
+  super.initState();
+
+  _hasValidBlock = widget.hasValidBlock;
+  _currentBlock = _hasValidBlock ? 'CS 3103' : 'CS 3104';
+}
+  final ScrollController _classScrollController =
+      ScrollController();
+
+  @override
+  void dispose() {
+    _classScrollController.dispose();
+    super.dispose();
+  }
+
+  static const primaryColor = Color(0xFF2B6D86);
+  static const darkBlue = Color(0xFF17485F);
+  static const headerColor = Color(0xFF4385A0);
+
+Future<void> _openSchedule() async {
+  final result = await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => ScheduleScreen(
+        hasValidBlock: _hasValidBlock,
+        block: _currentBlock,
+      ),
+    ),
+  );
+
+  if (!mounted) return;
+
+  if (result is Map &&
+      result['block'] is String &&
+      result['hasValidBlock'] is bool) {
+    setState(() {
+      _currentBlock = result['block'] as String;
+      _hasValidBlock = result['hasValidBlock'] as bool;
+    });
+  }
+}
+  // TEMPORARY NOTIFICATION
+  void _showMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: primaryColor,
+      ),
+    );
+  }
+
+  // CLASS SCHEDULE CARD
+  Widget _classCard({
+    required String subject,
+    required String schedule,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        elevation: 3,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        subject,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: darkBlue,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        schedule,
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          color: primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward,
+                  color: headerColor,
+                  size: 24,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // EXPLORE ROAM CARD
+  Widget _exploreCard({
+    required String title,
+    required String description,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: primaryColor,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 120,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment:
+                CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.poppins(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+
+              const SizedBox(height: 5),
+
+              Expanded(
+                child: Text(
+                  description,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10,
+                    color: Colors.white,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+
+              const Align(
+                alignment: Alignment.bottomRight,
+                child: Icon(
+                  Icons.arrow_forward,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+void _showClassDetails({
+  required String subject,
+  required String room,
+  required String time,
+}) {
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: Colors.black54,
+    builder: (dialogContext) {
+      return Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                subject,
+                style: GoogleFonts.poppins(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w700,
+                  color: darkBlue,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              Text(
+                'Room $room at $time',
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  color: darkBlue,
+                ),
+              ),
+
+              const SizedBox(height: 40),
+
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: darkBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 3,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(15),
+                    ),
+                  ),
+                  child: Text(
+                    'Close',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+Widget _buildMenu(BuildContext context) {
+  final menuItems = [
+    'Home',
+    'Class',
+    'Floor Map',
+    'Examination',
+    'Alerts',
+    'Profile',
+  ];
+
+  return Drawer(
+    width: MediaQuery.sizeOf(context).width * 0.63,
+    backgroundColor: headerColor,
+    elevation: 0,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.zero,
+    ),
+    child: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // CLOSE MENU
+          SizedBox(
+            height: 68,
+            child: IconButton(
+              onPressed: () {
+                Navigator.pop(context);
+              },
+              icon: const Icon(
+                Icons.menu_rounded,
+                color: Color(0xFFA5D5E1),
+                size: 30,
+              ),
+            ),
+          ),
+
+          // MENU OPTIONS
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 28,
+              ),
+              itemCount: menuItems.length,
+              itemBuilder: (context, index) {
+                final item = menuItems[index];
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: item == 'Home'
+                        ? const Color(0xFF8CB8C9)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+  Navigator.pop(context);
+
+  if (item == 'Profile') {
+    Navigator.push(
+      this.context,
+      MaterialPageRoute(
+        builder: (context) => const ProfileScreen(),
+      ),
+    );
+  } else if (item == 'Class') {
+  _openSchedule();
+} else if (item == 'Floor Map') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const FloorMapScreen(),
+    ),
+  );
+} else if (item == 'Examination') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const ExaminationScreen(),
+    ),
+  );
+} else if (item == 'Alerts') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const AlertsScreen(),
+    ),
+  );
+} else if (item != 'Home') {
+    _showMessage(
+      this.context,
+      '$item selected',
+    );
+  }
+},
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 13,
+                        ),
+                        child: Text(
+                          item,
+                          style: GoogleFonts.poppins(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _wrongBlockCard() {
+  return DottedBorder(
+    options: const RoundedRectDottedBorderOptions(
+      radius: Radius.circular(15),
+      color: Color(0xFFB42318),
+      strokeWidth: 1.8,
+      dashPattern: [4, 4],
+      padding: EdgeInsets.zero,
+    ),
+    child: Container(
+      width: double.infinity,
+      height: 275,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            'Schedule not available',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 19,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFFB42318),
+            ),
+          ),
+
+          const SizedBox(height: 30),
+
+          Text(
+            'Block $_currentBlock does not match an '
+'enrolled block, so no classes are shown.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: darkBlue,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+  // SECTION HEADING
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: GoogleFonts.poppins(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: darkBlue,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      endDrawer: _buildMenu(context),
+      drawerScrimColor: Colors.transparent,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFE8F5FA),
+              Color(0xFFA5D5E1),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // ROAM HEADER
+              Container(
+                width: double.infinity,
+                height: 68,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                ),
+                decoration: const BoxDecoration(
+                  color: headerColor,
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(25),
+                    bottomRight: Radius.circular(25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Image.asset(
+  'assets/images/roam_logo_white_header.png',
+  width: 125,
+  height: 44,
+  fit: BoxFit.contain,
+),
+
+                    const Spacer(),
+
+  Builder(
+  builder: (drawerContext) {
+    return IconButton(
+      onPressed: () {
+        Scaffold.of(drawerContext).openEndDrawer();
+      },
+      icon: const Icon(
+        Icons.menu_rounded,
+        color: Color(0xFFA5D5E1),
+        size: 30,
+      ),
+    );
+  },
+),
+                  ],
+                ),
+              ),
+
+              // MAIN DASHBOARD
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    18, 20, 18, 24,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 460,
+                      ),
+                      child: Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                        children: [
+                          // GREETING
+                          Text(
+                            'Good day,',
+                            style: GoogleFonts.poppins(
+                              fontSize: 36,
+                              fontWeight: FontWeight.w700,
+                              color: headerColor,
+                              height: 1.1,
+                            ),
+                          ),
+
+                          const SizedBox(height: 4),
+
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Yela Cueto!',
+                              style: GoogleFonts.poppins(
+                                fontSize: 49,
+                                fontWeight: FontWeight.w800,
+                                color: darkBlue,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 7),
+
+                          // STUDENT BADGE
+                          Container(
+                            width: 100,
+                            height: 25,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: primaryColor,
+                              borderRadius:
+                                  BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Student',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          // NEXT CLASSES
+                          _sectionTitle('YOUR NEXT CLASSES'),
+
+                          const SizedBox(height: 8),
+
+                          if (!_hasValidBlock)
+  _wrongBlockCard()
+else
+  Container(
+    height: 275,
+    padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: primaryColor,
+                              borderRadius:
+                                  BorderRadius.circular(15),
+                              border: Border.all(
+                                color: darkBlue,
+                              ),
+                            ),
+                            child: Scrollbar(
+  controller: _classScrollController,
+  thumbVisibility: true,
+  thickness: 8,
+  radius: const Radius.circular(10),
+  child: ListView(
+    controller: _classScrollController,
+    primary: false,
+    padding: const EdgeInsets.only(
+      right: 10,
+    ),
+                                
+                                children: [
+                                  _classCard(
+                                    subject:
+                                        'IT 331 - Application Development',
+                                    schedule:
+                                        '8:00–9:30 AM · CICS 401',
+                                   onTap: () {
+  _showClassDetails(
+    subject: 'IT 331 - Application Development',
+    room: 'CICS 401',
+    time: '8:00–9:30 AM',
+  );
+},
+                                  ),
+
+                                  _classCard(
+                                    subject:
+                                        'IT 321 - Human-computer Interaction',
+                                    schedule:
+                                        '9:30–10:00 AM · CICS 401',
+                                    onTap: () {
+  _showClassDetails(
+    subject: 'IT 321 - Human-computer Interaction',
+    room: 'CICS 401',
+    time: '9:30–10:00 AM',
+  );
+},
+                                  ),
+
+                                 
+                                  _classCard(
+  subject: 'IT 332 - Data Analysis',
+  schedule: '10:00–11:30 AM · CICS 402',
+  onTap: () {
+  _showClassDetails(
+    subject: 'IT 332 - Data Analysis',
+    room: 'CICS 402',
+    time: '10:00–11:30 AM',
+  );
+},
+),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          // EXPLORE ROAM
+                          _sectionTitle('EXPLORE ROAM'),
+
+                          const SizedBox(height: 10),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Schedule',
+                                  description:
+                                      'See your daily and weekly classes',
+                                 onTap: _openSchedule,
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Floor Map',
+                                  description:
+                                      'Locate a room by floor',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const FloorMapScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Examination',
+                                  description:
+                                      'See your scheduled exams',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const ExaminationScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Roam Alert',
+                                  description:
+                                      'Read changes and announcements',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const AlertsScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
