@@ -1,9 +1,18 @@
 
 import 'package:flutter/material.dart';
-import 'screens/landing_screen.dart';
+import 'models/user_profile.dart';
+import 'screens/admin_home_screen.dart';
+import 'screens/admin_profile_screen.dart';
 import 'screens/admin_sign_in_screen.dart';
+import 'screens/faculty_home_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/landing_screen.dart';
+import 'services/auth_service.dart';
+import 'services/supabase_config.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SupabaseConfig.initialize();
   runApp(const RoamApp());
 }
 
@@ -27,11 +36,26 @@ class RoamApp extends StatelessWidget {
   }
 }
 
-class RoamEntryPoint extends StatelessWidget {
+class RoamEntryPoint extends StatefulWidget {
   const RoamEntryPoint({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<RoamEntryPoint> createState() => _RoamEntryPointState();
+}
+
+class _RoamEntryPointState extends State<RoamEntryPoint> {
+  Future<UserProfile?>? _profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SupabaseConfig.isInitialized &&
+        AuthService.instance.currentUser != null) {
+      _profileFuture = AuthService.instance.getCurrentProfile();
+    }
+  }
+
+  Widget _unauthenticatedHome() {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 1024) {
@@ -39,6 +63,43 @@ class RoamEntryPoint extends StatelessWidget {
         }
 
         return const LandingScreen();
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final future = _profileFuture;
+    if (future == null) {
+      return _unauthenticatedHome();
+    }
+
+    return FutureBuilder<UserProfile?>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: Color(0xFF4385A0),
+            body: Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+          );
+        }
+
+        final profile = snapshot.data;
+        if (snapshot.hasError || profile == null) {
+          return _unauthenticatedHome();
+        }
+
+        switch (profile.role) {
+          case 'admin':
+            AdminAccount.syncFromProfile(profile);
+            return const AdminHomeScreen();
+          case 'faculty':
+            return const FacultyHomeScreen();
+          default:
+            return const HomeScreen();
+        }
       },
     );
   }

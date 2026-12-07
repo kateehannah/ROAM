@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import 'home_screen.dart';
 import 'verify_account_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -19,6 +22,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmController = TextEditingController();
 
   String? _selectedProgram;
+  bool _isSubmitting = false;
 
   static const primaryColor = Color(0xFF2B6D86);
   static const darkBlue = Color(0xFF17485F);
@@ -123,20 +127,70 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  void _register() {
-  if (_formKey.currentState!.validate()) {
-    FocusScope.of(context).unfocus();
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) {
+      return;
+    }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => VerifyAccountScreen(
-          email: _emailController.text.trim(),
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    final email = _emailController.text.trim().toLowerCase();
+
+    try {
+      final hasSession = await AuthService.instance.signUp(
+        fullName: _nameController.text.trim(),
+        schoolId: _idController.text.trim(),
+        email: email,
+        program: _selectedProgram ?? '',
+        password: _passwordController.text,
+      );
+
+      if (!mounted) return;
+      if (hasSession) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const HomeScreen(),
+          ),
+          (route) => false,
+        );
+      } else {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VerifyAccountScreen(
+              email: email,
+            ),
+          ),
+        );
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFB42318),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not create account: $e'),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -353,7 +407,7 @@ const SizedBox(height: 18),
                           width: 265,
                           height: 45,
                           child: ElevatedButton(
-                            onPressed: _register,
+                            onPressed: _isSubmitting ? null : _register,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryColor,
                               foregroundColor: Colors.white,
@@ -363,13 +417,22 @@ const SizedBox(height: 18),
                                     BorderRadius.circular(30),
                               ),
                             ),
-                            child: const Text(
-                              'Create Account',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            child: _isSubmitting
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Create Account',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                           ),
                         ),
                       ),

@@ -1,6 +1,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../models/class_session.dart';
+import '../services/auth_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 
 class FacultyScheduleScreen extends StatefulWidget {
   const FacultyScheduleScreen({super.key});
@@ -18,6 +22,8 @@ class _FacultyScheduleScreenState
 
   bool _isWeekView = true;
   int _selectedDay = 0;
+  bool _isLoading = false;
+  String? _loadError;
 
   final List<String> _days = [
     'Monday',
@@ -39,28 +45,8 @@ class _FacultyScheduleScreenState
     'Sun',
   ];
 
-  // SAMPLE FACULTY SCHEDULE
   final Map<String, List<Map<String, String>>> _schedule = {
-    'Monday': [
-      {
-        'subject': 'IT 331 - Application Development',
-        'time': '8:00–9:30 AM',
-        'room': 'CICS 401',
-        'block': 'CS 3103',
-      },
-      {
-        'subject': 'IT 331 - Application Development',
-        'time': '9:30–10:00 AM',
-        'room': 'CICS 401',
-        'block': 'CS 3101',
-      },
-      {
-        'subject': 'IT 321 - Human-computer Interaction',
-        'time': '9:30–10:00 AM',
-        'room': 'CICS 401',
-        'block': 'IT 3201',
-      },
-    ],
+    'Monday': [],
     'Tuesday': [],
     'Wednesday': [],
     'Thursday': [],
@@ -68,6 +54,70 @@ class _FacultyScheduleScreenState
     'Saturday': [],
     'Sunday': [],
   };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSchedule();
+  }
+
+  Future<void> _loadSchedule() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      String needle = '';
+      if (AuthService.instance.currentUser != null) {
+        try {
+          final profile = await AuthService.instance.getCurrentProfile();
+          needle = (profile?.fullName ?? '').trim().toLowerCase();
+        } catch (_) {
+          needle = '';
+        }
+      }
+
+      final all = await RoomService.instance.getAllSchedules();
+      if (!mounted) return;
+
+      final filtered = all.where((session) {
+        final inst = session.instructor.trim().toLowerCase();
+        if (needle.isEmpty) return true;
+        return inst == needle ||
+            inst.contains(needle) ||
+            needle.contains(inst);
+      }).toList();
+
+      final grouped = <String, List<Map<String, String>>>{
+        for (final day in _days) day: [],
+      };
+      for (final session in filtered) {
+        if (session.dayOfWeek < 0 || session.dayOfWeek >= _days.length) continue;
+        grouped[_days[session.dayOfWeek]]!.add({
+          'subject': session.subject,
+          'time': formatMinuteRange(session.startMinute, session.endMinute),
+          'room': session.roomCode ?? 'TBA',
+          'block': session.block,
+        });
+      }
+
+      setState(() {
+        for (final day in _days) {
+          _schedule[day] = grouped[day]!;
+        }
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Could not load schedule: $e';
+        _isLoading = false;
+      });
+    }
+  }
 
   // DAY AND WEEK BUTTONS
   Widget _viewButton({
@@ -495,25 +545,65 @@ class _FacultyScheduleScreenState
 
                       const SizedBox(height: 24),
 
-                      // DAY VIEW
-                      if (!_isWeekView) ...[
-                        _daySelector(),
-
-                        const SizedBox(height: 18),
-
-                        _daySection(
-                          _days[_selectedDay],
+                      if (_isLoading) ...[
+                        const Padding(
+                          padding: EdgeInsets.only(top: 50),
+                          child: Center(
+                            child: CircularProgressIndicator(color: primary),
+                          ),
                         ),
-                      ],
+                      ] else if (_loadError != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 30),
+                          child: Center(
+                            child: Column(
+                              children: [
+                                Text(
+                                  _loadError!,
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    color: const Color(0xFFB42318),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                ElevatedButton(
+                                  onPressed: _loadSchedule,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: primary,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        // DAY VIEW
+                        if (!_isWeekView) ...[
+                          _daySelector(),
 
-                      // WEEK VIEW
-                      if (_isWeekView)
-                        ..._days
-                            .where(
-                              (day) =>
-                                  _schedule[day]!.isNotEmpty,
-                            )
-                            .map(_daySection),
+                          const SizedBox(height: 18),
+
+                          _daySection(
+                            _days[_selectedDay],
+                          ),
+                        ],
+
+                        // WEEK VIEW
+                        if (_isWeekView) ...[
+                          if (_days.every((day) => _schedule[day]!.isEmpty))
+                            _emptyState()
+                          else
+                            ..._days
+                                .where(
+                                  (day) =>
+                                      _schedule[day]!.isNotEmpty,
+                                )
+                                .map(_daySection),
+                        ],
+                      ],
 
                       const SizedBox(height: 20),
                     ],

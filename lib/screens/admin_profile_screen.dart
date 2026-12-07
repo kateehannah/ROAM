@@ -1,20 +1,33 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/user_profile.dart';
+import '../services/auth_service.dart';
+import '../services/supabase_config.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_sign_in_screen.dart';
 
-// TEMPORARY ADMIN ACCOUNT DATA
+// ADMIN ACCOUNT SESSION CACHE
 class AdminAccount {
   static String name = 'Lannie Palad';
   static String email = 'lannie.palad@cics.edu.ph';
   static String office = 'CICS Building';
 
-  static String loginEmail = 'admin@example.com';
-  static String password = 'Test1234';
+  static String passwordChanged = 'Recently';
+  static String lastSignIn = 'Active session';
 
-  static String passwordChanged = 'Changed Nov 2';
-  static String lastSignIn = 'Today, 8:02 AM';
+  static void syncFromProfile(UserProfile profile) {
+    if (profile.fullName.trim().isNotEmpty) {
+      name = profile.fullName.trim();
+    }
+    if (profile.email.trim().isNotEmpty) {
+      email = profile.email.trim();
+    }
+    if (profile.office != null && profile.office!.trim().isNotEmpty) {
+      office = profile.office!.trim();
+    }
+  }
 
   static String get initials {
     final names = name.trim().split(RegExp(r'\s+'));
@@ -121,6 +134,21 @@ Future<void> showAdminSignOutDialog(
   );
 
   if (confirmed == true && context.mounted) {
+    try {
+      await AuthService.instance.signOut();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not sign out: $e'),
+            backgroundColor: AdminDesktopUI.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
@@ -145,6 +173,29 @@ class _AdminProfileScreenState
   static const primary = AdminDesktopUI.primary;
   static const muted = AdminDesktopUI.muted;
   static const red = AdminDesktopUI.red;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
+
+    try {
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        AdminAccount.syncFromProfile(profile);
+      });
+    } catch (_) {
+      // Keep current cached admin display values if profile refresh fails.
+    }
+  }
 
   void _message(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -256,10 +307,6 @@ class _AdminProfileScreenState
       text: AdminAccount.name,
     );
 
-    final emailController = TextEditingController(
-      text: AdminAccount.email,
-    );
-
     final officeController = TextEditingController(
       text: AdminAccount.office,
     );
@@ -281,19 +328,6 @@ class _AdminProfileScreenState
                     if (value == null ||
                         value.trim().isEmpty) {
                       return 'Name is required.';
-                    }
-                    return null;
-                  },
-                ),
-                _field(
-                  'Email',
-                  emailController,
-                  validator: (value) {
-                    if (value == null ||
-                        !RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(value.trim())) {
-                      return 'Enter a valid email.';
                     }
                     return null;
                   },
@@ -324,33 +358,47 @@ class _AdminProfileScreenState
                     const SizedBox(width: 12),
                     AdminDesktopUI.button(
                       'Save Profile',
-                      () {
+                      () async {
                         if (!formKey.currentState!
                             .validate()) {
                           return;
                         }
 
-                        final newEmail =
-                            emailController.text
-                                .trim()
-                                .toLowerCase();
+                        final newName =
+                            nameController.text.trim();
+                        final newOffice =
+                            officeController.text.trim();
 
-                        if (newEmail !=
-                            AdminAccount.email
-                                .toLowerCase()) {
-                          AdminAccount.loginEmail =
-                              newEmail;
+                        try {
+                          final updated = await AuthService.instance
+                              .updateProfile(
+                            fullName: newName,
+                            office: newOffice,
+                          );
+                          AdminAccount.syncFromProfile(updated);
+                        } on AuthException catch (e) {
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: red,
+                              ),
+                            );
+                          }
+                          return;
+                        } catch (e) {
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(
+                                content: Text('Could not save profile: $e'),
+                                backgroundColor: red,
+                              ),
+                            );
+                          }
+                          return;
                         }
 
-                        AdminAccount.name =
-                            nameController.text.trim();
-
-                        AdminAccount.email = newEmail;
-
-                        AdminAccount.office =
-                            officeController.text
-                                .trim();
-
+                        if (!dialogContext.mounted) return;
                         Navigator.pop(
                           dialogContext,
                           true,
@@ -368,13 +416,12 @@ class _AdminProfileScreenState
 
     Future.delayed(const Duration(milliseconds: 500), () {
   nameController.dispose();
-  emailController.dispose();
   officeController.dispose();
 });
 
     if (mounted && saved == true) {
       setState(() {});
-      _message('Profile updated. (Demo)');
+      _message('Profile updated.');
     }
   }
 
@@ -412,11 +459,6 @@ class _AdminProfileScreenState
                       return 'Enter current password.';
                     }
 
-                    if (value !=
-                        AdminAccount.password) {
-                      return 'Incorrect password.';
-                    }
-
                     return null;
                   },
                 ),
@@ -432,7 +474,7 @@ class _AdminProfileScreenState
                     }
 
                     if (value ==
-                        AdminAccount.password) {
+                        currentController.text) {
                       return 'Choose a different password.';
                     }
 
@@ -467,14 +509,38 @@ class _AdminProfileScreenState
                     const SizedBox(width: 12),
                     AdminDesktopUI.button(
                       'Save Password',
-                      () {
+                      () async {
                         if (!formKey.currentState!
                             .validate()) {
                           return;
                         }
 
-                        AdminAccount.password =
-                            newController.text;
+                        try {
+                          await AuthService.instance.updatePassword(
+                            currentPassword: currentController.text,
+                            newPassword: newController.text,
+                          );
+                        } on AuthException catch (e) {
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: red,
+                              ),
+                            );
+                          }
+                          return;
+                        } catch (e) {
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(
+                                content: Text('Could not update password: $e'),
+                                backgroundColor: red,
+                              ),
+                            );
+                          }
+                          return;
+                        }
 
                         final now = DateTime.now();
 
@@ -490,6 +556,7 @@ class _AdminProfileScreenState
                             '${months[now.month - 1]} '
                             '${now.day}';
 
+                        if (!dialogContext.mounted) return;
                         Navigator.pop(
                           dialogContext,
                           true,
@@ -513,7 +580,7 @@ class _AdminProfileScreenState
 
     if (mounted && saved == true) {
       setState(() {});
-      _message('Password changed. (Demo)');
+      _message('Password updated.');
     }
   }
 

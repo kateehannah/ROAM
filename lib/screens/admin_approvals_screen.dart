@@ -1,6 +1,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/class_session.dart';
+import '../models/reservation.dart';
+import '../models/room.dart';
+import '../services/reservation_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'admin_profile_screen.dart';
 
 class AdminDesktopUI {
@@ -63,7 +70,7 @@ class AdminDesktopUI {
 
     if ([
       'Approved',
-      'Booked',
+      'Active',
       'Free now',
       'Resolved',
     ].contains(status)) {
@@ -80,7 +87,7 @@ class AdminDesktopUI {
       fg = const Color(0xFF805A13);
     }
 
-    if (status == 'Rejected') {
+    if (status == 'Rejected' || status == 'Inactive') {
       bg = const Color(0xFFFCE7E5);
       fg = red;
     }
@@ -322,7 +329,7 @@ class AdminDesktopShell extends StatefulWidget {
     super.key,
     required this.section,
     required this.child,
-    this.approvalCount = 3,
+    this.approvalCount = 0,
   });
 
   @override
@@ -543,28 +550,6 @@ class _AdminDesktopShellState
   }
 }
 
-// APPROVAL DATA MODEL
-class AdminRoomRequest {
-  final String room;
-  final String faculty;
-  final String dateTime;
-  final String purpose;
-  final String note;
-
-  String status;
-  String decidedBy;
-
-  AdminRoomRequest(
-    this.room,
-    this.faculty,
-    this.dateTime,
-    this.purpose,
-    this.note, {
-    this.status = 'Pending',
-    this.decidedBy = '',
-  });
-}
-
 class AdminApprovalsScreen extends StatefulWidget {
   final String? selectedRoom;
 
@@ -573,96 +558,7 @@ class AdminApprovalsScreen extends StatefulWidget {
     this.selectedRoom,
   });
 
-  static final List<AdminRoomRequest> requests = [
-    AdminRoomRequest(
-      'CICS 305',
-      'Mr. Manalo',
-      'Dec 8 · 10:00–11:00 AM',
-      'Make-up class',
-      'Projector needs repair',
-    ),
-    AdminRoomRequest(
-      'LAB 3',
-      'Prof. Reyes',
-      'Dec 8 · 1:00–3:00 PM',
-      'Consultation',
-      'No reported issue',
-    ),
-    AdminRoomRequest(
-      'LAB 1',
-      'Prof. Cruz',
-      'Dec 9 · 9:00–10:00 AM',
-      'Meeting',
-      'No reported issue',
-    ),
-    AdminRoomRequest(
-      'CICS 401',
-      'Mr. Manalo',
-      'Dec 7 · 1:00–3:00 PM',
-      'Make-up class',
-      'Auto-booked, no issue',
-      status: 'Booked',
-      decidedBy: 'System',
-    ),
-    AdminRoomRequest(
-      'LAB 4',
-      'Prof. Cruz',
-      'Nov 30 · 2:00–4:00 PM',
-      'Class',
-      'Issue noted',
-      status: 'Approved',
-      decidedBy: 'L. Palad',
-    ),
-    AdminRoomRequest(
-      'LAB 1',
-      'Prof. Reyes',
-      'Nov 25 · 1:00–3:00 PM',
-      'Class',
-      'Room occupied',
-      status: 'Rejected',
-      decidedBy: 'L. Palad',
-    ),
-    AdminRoomRequest(
-      'CICS 201',
-      'Prof. Lim',
-      'Nov 24 · 9:00–10:00 AM',
-      'Class',
-      'Auto-booked, no issue',
-      status: 'Booked',
-      decidedBy: 'System',
-    ),
-    AdminRoomRequest(
-      'LAB 2',
-      'Mr. Manalo',
-      'Nov 23 · 3:00–5:00 PM',
-      'Class',
-      'Projector issue noted',
-      status: 'Approved',
-      decidedBy: 'L. Palad',
-    ),
-    AdminRoomRequest(
-      'CICS 305',
-      'Prof. Reyes',
-      'Nov 20 · 8:00–9:00 AM',
-      'Class',
-      'Auto-booked, no issue',
-      status: 'Booked',
-      decidedBy: 'System',
-    ),
-    AdminRoomRequest(
-      'LAB 3',
-      'Prof. Cruz',
-      'Nov 18 · 1:00–2:00 PM',
-      'Class',
-      'Time conflict',
-      status: 'Rejected',
-      decidedBy: 'L. Palad',
-    ),
-  ];
-
-  static int get pendingCount => requests
-      .where((r) => r.status == 'Pending')
-      .length;
+  static int pendingCount = 0;
 
   @override
   State<AdminApprovalsScreen> createState() =>
@@ -671,171 +567,330 @@ class AdminApprovalsScreen extends StatefulWidget {
 
 class _AdminApprovalsScreenState
     extends State<AdminApprovalsScreen> {
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   bool _records = false;
-  AdminRoomRequest? _selected;
+  bool _loading = false;
+  bool _deciding = false;
+  String? _error;
 
-  List<AdminRoomRequest> get _pending =>
-      AdminApprovalsScreen.requests
-          .where((r) => r.status == 'Pending')
-          .toList();
+  List<Reservation> _reservations = const [];
+  List<Room> _rooms = const [];
+  Reservation? _selected;
 
-  List<AdminRoomRequest> get _history =>
-      AdminApprovalsScreen.requests
-          .where((r) => r.status != 'Pending')
-          .toList();
+  List<Reservation> get _pending =>
+      _reservations.where((r) => r.status == 'pending').toList();
+
+  List<Reservation> get _history =>
+      _reservations.where((r) => r.status != 'pending').toList();
 
   @override
   void initState() {
     super.initState();
+    _loadData();
+  }
 
-    if (_pending.isNotEmpty) {
-      _selected = _pending.firstWhere(
-        (r) => r.room == widget.selectedRoom,
-        orElse: () => _pending.first,
-      );
+  Future<void> _loadData() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        ReservationService.instance.getAllReservations(),
+        RoomService.instance.getRooms(activeOnly: false),
+      ]);
+
+      final reservations = results[0] as List<Reservation>;
+      final rooms = results[1] as List<Room>;
+      final pending =
+          reservations.where((r) => r.status == 'pending').toList();
+
+      if (!mounted) return;
+      setState(() {
+        _reservations = reservations;
+        _rooms = rooms;
+        AdminApprovalsScreen.pendingCount = pending.length;
+        _selected = _pickSelected(pending);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
-  void _decide(
-    AdminRoomRequest request,
-    String result,
-  ) {
-    if (request.status != 'Pending') return;
-
-    setState(() {
-      request.status = result;
-      request.decidedBy = 'L. Palad';
-
-      _selected =
-          _pending.isEmpty ? null : _pending.first;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Room request ${result.toLowerCase()}. (Demo)',
-        ),
-        backgroundColor: AdminDesktopUI.primary,
-      ),
-    );
+  Reservation? _pickSelected(List<Reservation> pending) {
+    if (pending.isEmpty) return null;
+    final currentId = _selected?.id;
+    if (currentId != null) {
+      final match = pending.where((r) => r.id == currentId);
+      if (match.isNotEmpty) return match.first;
+    }
+    final targetRoom = widget.selectedRoom;
+    if (targetRoom != null && targetRoom.isNotEmpty) {
+      final match = pending.where((r) => r.roomCode == targetRoom);
+      if (match.isNotEmpty) return match.first;
+    }
+    return pending.first;
   }
 
-  void _review(AdminRoomRequest request) {
+  String _roomLabel(Reservation r) => r.roomCode ?? r.roomId;
+
+  String _requesterLabel(Reservation r) {
+    final name = (r.requesterName ?? '').trim();
+    final role = (r.requesterRole ?? '').trim();
+    final base = name.isNotEmpty ? name : 'Unknown';
+    if (role.isEmpty) return base;
+    final cap = '${role[0].toUpperCase()}${role.substring(1)}';
+    return '$base ($cap)';
+  }
+
+  String _dateTimeLabel(Reservation r) {
+    final d = r.reservationDate;
+    final dateText = '${_months[d.month - 1]} ${d.day}, ${d.year}';
+    return '$dateText · ${formatMinuteRange(r.startMinute, r.endMinute)}';
+  }
+
+  Future<void> _decide(
+    Reservation request,
+    String status, {
+    String? note,
+  }) async {
+    if (_deciding || request.status != 'pending') return;
+
+    if (!SupabaseConfig.isInitialized) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Supabase is not configured.'),
+          backgroundColor: AdminDesktopUI.primary,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _deciding = true;
+    });
+
+    try {
+      await ReservationService.instance.decideReservation(
+        reservationId: request.id,
+        status: status,
+        note: note,
+      );
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            status == 'approved'
+                ? 'Reservation approved.'
+                : 'Reservation rejected.',
+          ),
+          backgroundColor: AdminDesktopUI.primary,
+        ),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            title: Text(
+              'Cannot Complete Decision',
+              style: AdminDesktopUI.style(20, weight: FontWeight.w700),
+            ),
+            content: Text(
+              e.message,
+              style: AdminDesktopUI.style(14),
+            ),
+            actions: [
+              AdminDesktopUI.button(
+                'OK',
+                () => Navigator.pop(dialogContext),
+              ),
+            ],
+          );
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: AdminDesktopUI.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deciding = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _review(Reservation request) async {
     setState(() {
       _selected = request;
     });
 
-    showDialog(
-      context: context,
-      barrierColor: const Color(0x661B4B66),
-      builder: (dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(
-              color: AdminDesktopUI.primary,
-              width: 2,
+    final noteController = TextEditingController();
+
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierColor: const Color(0x661B4B66),
+        builder: (dialogContext) {
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(
+                color: AdminDesktopUI.primary,
+                width: 2,
+              ),
             ),
-          ),
-          child: SizedBox(
-            width: 670,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(30),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Review Room Request',
-                    style: AdminDesktopUI.style(
-                      28,
-                      weight: FontWeight.w700,
+            child: SizedBox(
+              width: 670,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(30),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Review Room Request',
+                      style: AdminDesktopUI.style(
+                        28,
+                        weight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  AdminDesktopUI.detailRow(
-                    'Room', request.room,
-                  ),
-                  AdminDesktopUI.detailRow(
-                    'Requested by', request.faculty,
-                  ),
-                  AdminDesktopUI.detailRow(
-                    'Date and Time', request.dateTime,
-                  ),
-                  AdminDesktopUI.detailRow(
-                    'Purpose', request.purpose,
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4DA),
-                      borderRadius:
-                          BorderRadius.circular(8),
+                    const SizedBox(height: 18),
+                    AdminDesktopUI.detailRow(
+                      'Room',
+                      _roomLabel(request),
                     ),
-                    child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                    AdminDesktopUI.detailRow(
+                      'Requested by',
+                      _requesterLabel(request),
+                    ),
+                    if ((request.block ?? '').trim().isNotEmpty)
+                      AdminDesktopUI.detailRow(
+                        'Block',
+                        request.block!.trim(),
+                      ),
+                    AdminDesktopUI.detailRow(
+                      'Participants',
+                      '${request.participants}',
+                    ),
+                    AdminDesktopUI.detailRow(
+                      'Date and Time',
+                      _dateTimeLabel(request),
+                    ),
+                    AdminDesktopUI.detailRow(
+                      'Purpose',
+                      request.purpose,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Decision note (optional)',
+                      style: AdminDesktopUI.style(
+                        13,
+                        color: AdminDesktopUI.muted,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: noteController,
+                      maxLines: 2,
+                      decoration: AdminDesktopUI.inputDecoration().copyWith(
+                        hintText: 'Add remarks for requester (optional)',
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment.end,
                       children: [
-                        Text(
-                          'Room note',
-                          style: AdminDesktopUI.style(
-                            13,
-                            color: const Color(0xFF805A13),
+                        AdminDesktopUI.button(
+                          'Close',
+                          () => Navigator.pop(
+                            dialogContext,
                           ),
+                          filled: false,
                         ),
-                        Text(
-                          request.note,
-                          style: AdminDesktopUI.style(
-                            15,
-                            color: const Color(0xFF805A13),
-                          ),
+                        const SizedBox(width: 12),
+                        AdminDesktopUI.button(
+                          'Reject',
+                          _deciding
+                              ? null
+                              : () {
+                                  final note = noteController.text;
+                                  Navigator.pop(dialogContext);
+                                  _decide(
+                                    request,
+                                    'rejected',
+                                    note: note,
+                                  );
+                                },
+                          filled: false,
+                          danger: true,
+                        ),
+                        const SizedBox(width: 12),
+                        AdminDesktopUI.button(
+                          'Approve',
+                          _deciding
+                              ? null
+                              : () {
+                                  final note = noteController.text;
+                                  Navigator.pop(dialogContext);
+                                  _decide(
+                                    request,
+                                    'approved',
+                                    note: note,
+                                  );
+                                },
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.end,
-                    children: [
-                      AdminDesktopUI.button(
-                        'Close',
-                        () => Navigator.pop(
-                          dialogContext,
-                        ),
-                        filled: false,
-                      ),
-                      const SizedBox(width: 12),
-                      AdminDesktopUI.button(
-                        'Reject',
-                        () {
-                          Navigator.pop(dialogContext);
-                          _decide(request, 'Rejected');
-                        },
-                        filled: false,
-                        danger: true,
-                      ),
-                      const SizedBox(width: 12),
-                      AdminDesktopUI.button(
-                        'Approve',
-                        () {
-                          Navigator.pop(dialogContext);
-                          _decide(request, 'Approved');
-                        },
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
-    );
+          );
+        },
+      );
+    } finally {
+      noteController.dispose();
+    }
   }
 
   Widget _pendingTable() {
@@ -850,18 +905,18 @@ class _AdminApprovalsScreenState
       ],
       _pending.map((request) {
         return [
-          AdminDesktopUI.cell(request.room),
-          AdminDesktopUI.cell(request.faculty),
-          AdminDesktopUI.cell(request.dateTime),
+          AdminDesktopUI.cell(_roomLabel(request)),
+          AdminDesktopUI.cell(_requesterLabel(request)),
+          AdminDesktopUI.cell(_dateTimeLabel(request)),
           AdminDesktopUI.cell(request.purpose),
-          AdminDesktopUI.badge(request.status),
+          AdminDesktopUI.badge(request.statusLabel),
           AdminDesktopUI.button(
             'Review',
             () => _review(request),
           ),
         ];
       }).toList(),
-      footer: 'Faculty requests awaiting review',
+      footer: '${_pending.length} requests awaiting administrator approval',
       rowHeight: 88,
       widths: const {
         0: FlexColumnWidth(1),
@@ -927,12 +982,13 @@ class _AdminApprovalsScreenState
                       CrossAxisAlignment.start,
                   children: [
                     _smallDetail(
-                      'Room', request.room,
+                      'Room',
+                      _roomLabel(request),
                     ),
                     const SizedBox(height: 18),
                     _smallDetail(
                       'Requested time',
-                      request.dateTime,
+                      _dateTimeLabel(request),
                     ),
                   ],
                 ),
@@ -944,12 +1000,12 @@ class _AdminApprovalsScreenState
                   children: [
                     _smallDetail(
                       'Requested by',
-                      request.faculty,
+                      _requesterLabel(request),
                     ),
                     const SizedBox(height: 18),
                     _smallDetail(
-                      'Room note',
-                      request.note,
+                      'Purpose & Participants',
+                      '${request.purpose} · ${request.participants} pax',
                     ),
                   ],
                 ),
@@ -963,14 +1019,14 @@ class _AdminApprovalsScreenState
             children: [
               AdminDesktopUI.button(
                 'Reject',
-                () => _decide(request, 'Rejected'),
+                _deciding ? null : () => _decide(request, 'rejected'),
                 filled: false,
                 danger: true,
               ),
               const SizedBox(width: 12),
               AdminDesktopUI.button(
                 'Approve',
-                () => _decide(request, 'Approved'),
+                _deciding ? null : () => _decide(request, 'approved'),
               ),
             ],
           ),
@@ -980,44 +1036,70 @@ class _AdminApprovalsScreenState
   }
 
   Widget _roomStatusPanel() {
-    const rooms = [
-      ['CICS 401', 'Free now'],
-      ['LAB 2', 'In use'],
-      ['CICS 305', 'Has issue'],
-      ['LAB 1', 'In use'],
-      ['LAB 3', 'Free now'],
-      ['Physics Lab', 'Free now'],
-    ];
+    final visibleRooms = _rooms.take(8).toList();
 
     return AdminDesktopUI.panel(
       Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
         children: [
-          AdminDesktopUI.title('Room Status Now'),
+          AdminDesktopUI.title('Facilities (${_rooms.length})'),
           const SizedBox(height: 18),
-          for (final room in rooms) ...[
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                vertical: 8,
+          if (visibleRooms.isEmpty)
+            Text(
+              'No facilities loaded.',
+              style: AdminDesktopUI.style(
+                13,
+                color: AdminDesktopUI.muted,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AdminDesktopUI.cell(
-                      room[0],
+            )
+          else
+            for (final room in visibleRooms) ...[
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AdminDesktopUI.cell(
+                            room.code,
+                            bold: true,
+                          ),
+                          Text(
+                            '${room.floorLabel} · ${room.capacity} seats',
+                            style: AdminDesktopUI.style(
+                              11,
+                              color: AdminDesktopUI.muted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  AdminDesktopUI.badge(room[1]),
-                ],
+                    AdminDesktopUI.badge(
+                      room.isActive ? 'Active' : 'Inactive',
+                    ),
+                  ],
+                ),
               ),
+              const Divider(
+                height: 1,
+                color: Color(0xFFDDEAF0),
+              ),
+            ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: AdminDesktopUI.button(
+              'Manage Rooms',
+              () => Navigator.pop(context, 'Manage rooms'),
+              filled: false,
             ),
-            const Divider(
-              height: 1,
-              color: Color(0xFFDDEAF0),
-            ),
-          ],
+          ),
         ],
       ),
     );
@@ -1027,31 +1109,31 @@ class _AdminApprovalsScreenState
     return AdminDesktopUI.table(
       [
         'Room',
-        'Faculty',
+        'Requested By',
         'Date and Time',
-        'Note',
+        'Decision Note',
         'Result',
         'Decided By',
       ],
       _history.map((request) {
+        final note = (request.decisionNote ?? '').trim();
+        final decider = (request.deciderName ?? '').trim();
         return [
-          AdminDesktopUI.cell(request.room),
-          AdminDesktopUI.cell(request.faculty),
-          AdminDesktopUI.cell(request.dateTime),
-          AdminDesktopUI.cell(request.note),
-          AdminDesktopUI.badge(request.status),
+          AdminDesktopUI.cell(_roomLabel(request)),
+          AdminDesktopUI.cell(_requesterLabel(request)),
+          AdminDesktopUI.cell(_dateTimeLabel(request)),
+          AdminDesktopUI.cell(note.isNotEmpty ? note : '—'),
+          AdminDesktopUI.badge(request.statusLabel),
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment:
                 CrossAxisAlignment.start,
             children: [
               AdminDesktopUI.cell(
-                request.decidedBy,
+                decider.isNotEmpty ? decider : 'Administrator',
               ),
               Text(
-                request.decidedBy == 'System'
-                    ? 'Automatic'
-                    : 'Administrator',
+                'Administrator',
                 style: AdminDesktopUI.style(
                   11,
                   color: AdminDesktopUI.muted,
@@ -1063,7 +1145,7 @@ class _AdminApprovalsScreenState
       }).toList(),
       footer:
           '${_history.length} historical records · '
-          'System entries are processed automatically',
+          'All decisions require administrator approval',
       widths: const {
         0: FlexColumnWidth(1),
         1: FlexColumnWidth(1.2),
@@ -1141,8 +1223,45 @@ class _AdminApprovalsScreenState
                 },
                 filled: _records,
               ),
+              const Spacer(),
+              AdminDesktopUI.button(
+                'Refresh',
+                _loading ? null : _loadData,
+                filled: false,
+              ),
             ],
           ),
+          if (_loading) ...[
+            const SizedBox(height: 16),
+            const LinearProgressIndicator(
+              color: AdminDesktopUI.primary,
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 16),
+            AdminDesktopUI.panel(
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: AdminDesktopUI.style(
+                        13,
+                        color: AdminDesktopUI.red,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  AdminDesktopUI.button(
+                    'Retry',
+                    _loadData,
+                    filled: false,
+                  ),
+                ],
+              ),
+              padding: 14,
+            ),
+          ],
           const SizedBox(height: 24),
           if (_records)
             _recordsTable()

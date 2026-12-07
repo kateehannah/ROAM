@@ -28,6 +28,13 @@ class AdminNavigation {
         destination = const AdminCollegeScreen();
         break;
 
+      case 'Rooms':
+      case 'Manage rooms':
+        destination = const AdminCollegeScreen(
+          initialPage: 'rooms',
+        );
+        break;
+
       case 'Add block schedule':
         destination = const AdminCollegeScreen(
           initialPage: 'add',

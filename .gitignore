@@ -51,11 +51,43 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+env.json
+env.*.json
+*dart_define*.json
+secrets.json
+secrets.*
+.vscode/launch.json
+
+# Supabase local state and config
+supabase/.temp/
+supabase/.branches/
+supabase/config.local.toml
+
+# Keys, certificates, and release binaries
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.p8
+*.mobileprovision
 **/key.properties
 **/local.properties
+*.apk
+*.aab
+*.ipa
+
+# Service accounts and provider configs
 *service-account*.json
+*credentials*.json
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Database dumps and backups
+dump.sql
+backup*.sql
+*.sql.bak
 
 # Android generated build files
 /android/build/

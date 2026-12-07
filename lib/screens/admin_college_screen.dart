@@ -1,28 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/class_session.dart';
+import '../models/room.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'admin_profile_screen.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_selectors.dart';
-
-class AdminClassSession {
-  String subject;
-  String instructor;
-  String room;
-  int day;
-  int start;
-  int end;
-  bool updated;
-
-  AdminClassSession({
-    required this.subject,
-    required this.instructor,
-    required this.room,
-    required this.day,
-    required this.start,
-    required this.end,
-    this.updated = false,
-  });
-}
 
 class AdminStudent {
   String name;
@@ -61,23 +46,7 @@ class _AdminCollegeScreenState
     'Thursday',
     'Friday',
     'Saturday',
-  ];
-
-  final instructors = [
-    'Mr. Manalo',
-    'Prof. Reyes',
-    'Prof. Santos',
-    'Prof. Cruz',
-    'Prof. Lim',
-  ];
-
-  final subjects = [
-    'IT 331 – Application Development',
-    'IT 321 – Human-Computer Interaction',
-    'GEd – The Contemporary World',
-    'CS 301 – Algorithms',
-    'CS 205 – Data Structures',
-    'IT 220 – Networking',
+    'Sunday',
   ];
 
   final rooms = [
@@ -128,45 +97,6 @@ class _AdminCollegeScreenState
     [0, 0, 1, 0],
   ];
 
-  static final Map<String, List<AdminClassSession>>
-      schedules = {
-    'CS 3103': [
-      AdminClassSession(
-        subject: 'IT 331 – Application Development',
-        instructor: 'Mr. Manalo',
-        room: 'CICS 401',
-        day: 0,
-        start: 480,
-        end: 570,
-      ),
-      AdminClassSession(
-        subject: 'IT 321 – Human-Computer Interaction',
-        instructor: 'Mr. Manalo',
-        room: 'CICS 401',
-        day: 0,
-        start: 570,
-        end: 600,
-      ),
-      AdminClassSession(
-        subject: 'IT 331 – Application Development',
-        instructor: 'Mr. Manalo',
-        room: 'LAB 2',
-        day: 1,
-        start: 780,
-        end: 960,
-        updated: true,
-      ),
-      AdminClassSession(
-        subject: 'GEd – The Contemporary World',
-        instructor: 'Prof. Reyes',
-        room: 'CICS 401',
-        day: 2,
-        start: 480,
-        end: 570,
-      ),
-    ],
-  };
-
   static final Map<String, List<AdminStudent>>
       studentRecords = {
     'CS 3103': [
@@ -181,6 +111,11 @@ class _AdminCollegeScreenState
     ],
   };
 
+  List<Room> _dbRooms = const [];
+  List<ClassSession> _dbSchedules = const [];
+  bool _loading = false;
+  String? _loadError;
+
   String _page = 'programs';
   int _program = 0;
   int _year = 3;
@@ -191,12 +126,18 @@ class _AdminCollegeScreenState
   bool _menuOpen = false;
 
   String _search = '';
+  String _roomSearch = '';
   String _studentFilter = 'All students';
 
   final _timeScroll = ScrollController();
 
-  List<AdminClassSession> get _sessions =>
-      schedules.putIfAbsent(_block, () => []);
+  List<ClassSession> get _sessions => _dbSchedules
+      .where((s) => s.block.trim().toLowerCase() == _block.trim().toLowerCase())
+      .toList();
+
+  List<String> get _availableRoomCodes => _dbRooms.isNotEmpty
+      ? _dbRooms.where((r) => r.isActive).map((r) => r.code).toList()
+      : rooms;
 
   List<AdminStudent> get _students =>
       studentRecords.putIfAbsent(_block, () => []);
@@ -208,7 +149,9 @@ class _AdminCollegeScreenState
   void initState() {
     super.initState();
 
-    if (widget.initialPage != 'programs') {
+    if (widget.initialPage == 'rooms') {
+      _page = 'rooms';
+    } else if (widget.initialPage != 'programs') {
       _page = 'block';
 
       if (widget.initialPage == 'missing') {
@@ -219,10 +162,51 @@ class _AdminCollegeScreenState
         _studentsTab = true;
         _studentFilter = 'Wrong Block';
       }
+    }
 
-      if (widget.initialPage == 'add') {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _editSchedule();
+    _initializeScreen();
+  }
+
+  Future<void> _initializeScreen() async {
+    await _loadData();
+    if (widget.initialPage == 'add' && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _editSchedule();
+      });
+    }
+  }
+
+  Future<void> _loadData() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+
+    try {
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        RoomService.instance.getRooms(activeOnly: false),
+        RoomService.instance.getAllSchedules(),
+      ]);
+
+      final loadedRooms = results[0] as List<Room>;
+      final loadedSchedules = results[1] as List<ClassSession>;
+
+      if (!mounted) return;
+      setState(() {
+        _dbRooms = loadedRooms;
+        _dbSchedules = loadedSchedules;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
         });
       }
     }
@@ -280,12 +264,14 @@ class _AdminCollegeScreenState
     String label,
     VoidCallback? action, {
     bool filled = true,
+    bool danger = false,
   }) {
+    final buttonColor = danger ? red : dark;
     return ElevatedButton(
       onPressed: action,
       style: ElevatedButton.styleFrom(
-        backgroundColor: filled ? dark : Colors.white,
-        foregroundColor: filled ? Colors.white : dark,
+        backgroundColor: filled ? buttonColor : Colors.white,
+        foregroundColor: filled ? Colors.white : buttonColor,
         disabledBackgroundColor: const Color(0xFFD5E6EE),
         disabledForegroundColor: muted,
         elevation: 0,
@@ -294,7 +280,7 @@ class _AdminCollegeScreenState
           horizontal: 22,
           vertical: 10,
         ),
-        side: const BorderSide(color: border),
+        side: BorderSide(color: danger ? red : border),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
@@ -522,7 +508,17 @@ class _AdminCollegeScreenState
             ),
           ),
         ),
-        if (_page != 'programs') ...[
+        if (_page == 'rooms') ...[
+          Text('/', style: _style(16, color: muted)),
+          Text(
+            'Manage Rooms',
+            style: _style(
+              16,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ],
+        if (_page != 'programs' && _page != 'rooms') ...[
           Text('/', style: _style(16, color: muted)),
           Text(programs[_program], style: _style(16)),
           Text('/', style: _style(16, color: muted)),
@@ -623,12 +619,23 @@ class _AdminCollegeScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'College Programs',
-          style: _style(
-            72,
-            weight: FontWeight.w700,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'College Programs',
+                style: _style(
+                  72,
+                  weight: FontWeight.w700,
+                ),
+              ),
+            ),
+            _button('Manage Rooms', () {
+              setState(() {
+                _page = 'rooms';
+              });
+            }),
+          ],
         ),
         const SizedBox(height: 30),
         Row(
@@ -808,17 +815,13 @@ class _AdminCollegeScreenState
                 'Action',
               ],
               _sessions.map((session) {
+                final roomLabel = session.roomCode ?? 'Room';
                 return [
                   _cell(session.subject),
                   _cell(session.instructor),
-                  _cell(days[session.day].substring(0, 3)),
-                  _cell(_range(session.start, session.end)),
-                  session.updated
-                      ? _badge(
-                          '${session.room} · Updated',
-                          conflict: true,
-                        )
-                      : _cell(session.room),
+                  _cell(days[session.dayOfWeek].substring(0, 3)),
+                  _cell(_range(session.startMinute, session.endMinute)),
+                  _cell(roomLabel),
                   _button(
                     'Edit',
                     () => _editSchedule(session),
@@ -839,7 +842,7 @@ class _AdminCollegeScreenState
           Text(
             '${_sessions.length} sessions · '
             '${_sessions.map((s) => s.subject).toSet().length}'
-            ' subjects · Scheduling hours: 8:00 AM–7:00 PM',
+            ' subjects · Scheduling hours: 7:00 AM–7:00 PM',
             style: _style(14, color: muted),
           ),
         ],
@@ -850,6 +853,8 @@ class _AdminCollegeScreenState
   // WEEKLY TIMETABLE VIEW
   Widget _weeklyTimetable() {
     const hourHeight = 57.0;
+    const dayStart = 420;
+    const hourCount = 12;
 
     return _panel(
       Column(
@@ -866,11 +871,11 @@ class _AdminCollegeScreenState
               ),
               const Spacer(),
               Text(
-                '8:00 AM–7:00 PM',
+                '7:00 AM–7:00 PM',
                 style: _style(13, color: muted),
               ),
               const SizedBox(width: 12),
-              _button('Start at 8 AM', () {
+              _button('Start at 7 AM', () {
                 if (_timeScroll.hasClients) {
                   _timeScroll.jumpTo(0);
                 }
@@ -883,13 +888,6 @@ class _AdminCollegeScreenState
                   );
                 }
               }, filled: false),
-              const Spacer(),
-              Text(
-                'Room changes',
-                style: _style(13, color: muted),
-              ),
-              const SizedBox(width: 8),
-              _badge('Room changed', conflict: true),
             ],
           ),
           const SizedBox(height: 18),
@@ -913,7 +911,7 @@ class _AdminCollegeScreenState
                           child: _cell('Time', bold: true),
                         ),
                       ),
-                      for (final day in days)
+                      for (final day in days.take(6))
                         Expanded(
                           child: Center(
                             child: _cell(day, bold: true),
@@ -927,7 +925,7 @@ class _AdminCollegeScreenState
                   child: SingleChildScrollView(
                     controller: _timeScroll,
                     child: SizedBox(
-                      height: hourHeight * 11,
+                      height: hourHeight * hourCount,
                       child: Row(
                         crossAxisAlignment:
                             CrossAxisAlignment.start,
@@ -936,7 +934,7 @@ class _AdminCollegeScreenState
                             width: 80,
                             child: Column(
                               children: List.generate(
-                                11,
+                                hourCount,
                                 (i) => Container(
                                   height: hourHeight,
                                   alignment:
@@ -944,7 +942,7 @@ class _AdminCollegeScreenState
                                   padding:
                                       const EdgeInsets.all(8),
                                   child: Text(
-                                    _time((i + 8) * 60)
+                                    _time((i + 7) * 60)
                                         .replaceAll(':00', ''),
                                     style: _style(
                                       12,
@@ -961,7 +959,7 @@ class _AdminCollegeScreenState
                                 children: [
                                   Column(
                                     children: List.generate(
-                                      22,
+                                      hourCount * 2,
                                       (i) => Container(
                                         height: hourHeight / 2,
                                         decoration:
@@ -984,25 +982,22 @@ class _AdminCollegeScreenState
                                   ),
                                   for (final session
                                       in _sessions.where(
-                                        (s) => s.day == day,
+                                        (s) => s.dayOfWeek == day,
                                       ))
                                     Positioned(
                                       left: 3,
                                       right: 3,
-                                      top: (session.start - 480)
-                                          / 60 * hourHeight,
-                                      height:
-                                          (session.end -
-                                                  session.start) /
-                                              60 * hourHeight,
+                                      top: ((session.startMinute - dayStart) /
+                                              60 *
+                                              hourHeight)
+                                          .clamp(0.0, hourHeight * hourCount),
+                                      height: ((session.endMinute -
+                                                  session.startMinute) /
+                                              60 *
+                                              hourHeight)
+                                          .clamp(24.0, hourHeight * hourCount),
                                       child: Material(
-                                        color: session.updated
-                                            ? const Color(
-                                                0xFFE2EFF5,
-                                              )
-                                            : const Color(
-                                                0xFFF4F9FC,
-                                              ),
+                                        color: const Color(0xFFF4F9FC),
                                         shape:
                                             RoundedRectangleBorder(
                                           borderRadius:
@@ -1024,8 +1019,8 @@ class _AdminCollegeScreenState
                                             message:
                                                 '${session.subject}\n'
                                                 '${session.instructor}\n'
-                                                '${_range(session.start, session.end)}'
-                                                ' · ${session.room}',
+                                                '${_range(session.startMinute, session.endMinute)}'
+                                                ' · ${session.roomCode ?? 'Room'}',
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets
@@ -1033,9 +1028,8 @@ class _AdminCollegeScreenState
                                               child: Text(
                                                 '${session.subject}\n'
                                                 '${session.instructor}\n'
-                                                '${_range(session.start, session.end)}'
-                                                ' · ${session.room}'
-                                                '${session.updated ? ' · Updated' : ''}',
+                                                '${_range(session.startMinute, session.endMinute)}'
+                                                ' · ${session.roomCode ?? 'Room'}',
                                                 overflow:
                                                     TextOverflow
                                                         .clip,
@@ -1064,22 +1058,39 @@ class _AdminCollegeScreenState
 
   // EDIT OR ADD CLASS SCHEDULE
   Future<void> _editSchedule([
-    AdminClassSession? original,
+    ClassSession? original,
   ]) async {
-    String subject = original?.subject ?? subjects.first;
-    String instructor =
-        original?.instructor ?? instructors.first;
-    String room = original?.room ?? 'CICS 401';
+    final subjectController = TextEditingController(
+      text: original?.subject ?? '',
+    );
+    final instructorController = TextEditingController(
+      text: original?.instructor ?? '',
+    );
 
-    int day = original?.day ?? 0;
-    int start = original?.start ?? 480;
-    int end = original?.end ?? 570;
+    final roomChoices = <String>{
+      ..._availableRoomCodes,
+      if (original?.roomCode != null && original!.roomCode!.isNotEmpty)
+        original.roomCode!,
+    }.toList();
+
+    String room = original?.roomCode ??
+        (roomChoices.isNotEmpty ? roomChoices.first : 'CICS 401');
+
+    int day = original?.dayOfWeek ?? 0;
+    int start = original?.startMinute ?? 480;
+    int end = original?.endMinute ?? 570;
+
+    final dayChoices = List.generate(
+      original?.dayOfWeek == 6 ? 7 : 6,
+      (i) => i,
+    );
 
     String? error;
+    bool saving = false;
 
     final times = List.generate(
-      23,
-      (i) => 480 + i * 30,
+      25,
+      (i) => 420 + i * 30,
     );
 
     String? checkConflict() {
@@ -1087,265 +1098,355 @@ class _AdminCollegeScreenState
         return 'End time must be later than start time.';
       }
 
-      if (start < 480 || end > 1140) {
-        return 'Scheduling hours: 8:00 AM–7:00 PM.';
+      if (start < 420 || end > 1140) {
+        return 'Scheduling hours: 7:00 AM–7:00 PM.';
       }
 
-      for (final entry in schedules.entries) {
-        for (final session in entry.value) {
-          if (identical(session, original)) continue;
+      final instructorText = instructorController.text.trim().toLowerCase();
+      final targetBlock = (original?.block ?? _block).trim().toLowerCase();
 
-          final overlaps = session.day == day &&
-              start < session.end &&
-              end > session.start;
+      for (final session in _dbSchedules) {
+        if (original != null && session.id == original.id) continue;
 
-          if (!overlaps) continue;
+        final overlaps = session.dayOfWeek == day &&
+            start < session.endMinute &&
+            end > session.startMinute;
 
-          if (session.room == room) {
-            return '$room is occupied by ${entry.key} '
-                'from ${_time(session.start)} '
-                'to ${_time(session.end)}. '
-                'Choose another room or time.';
-          }
+        if (!overlaps) continue;
 
-          if (session.instructor == instructor) {
-            return '$instructor already has a class '
-                'during this time.';
-          }
-
-          if (entry.key == _block) {
-            return '$_block already has a class '
-                'during this time.';
-          }
+        if (session.roomCode == room) {
+          return '$room is occupied by ${session.block} '
+              'from ${_time(session.startMinute)} '
+              'to ${_time(session.endMinute)}. '
+              'Choose another room or time.';
         }
-      }
 
-      // Additional sample conflict from the Figma design.
-      if (room == 'CICS 401' &&
-          day == 0 &&
-          start < 600 &&
-          end > 510 &&
-          !(_block == 'CS 3103' &&
-              original != null &&
-              original.room == room &&
-              original.day == day &&
-              original.start == start &&
-              original.end == end)) {
-        return 'CICS 401 is occupied by CS 3101 '
-            'from 8:30 AM to 10:00 AM. '
-            'Choose another room or time.';
+        if (instructorText.isNotEmpty &&
+            session.instructor.trim().toLowerCase() == instructorText) {
+          return '${session.instructor} already has a class '
+              'during this time.';
+        }
+
+        if (session.block.trim().toLowerCase() == targetBlock) {
+          return '${original?.block ?? _block} already has a class '
+              'during this time.';
+        }
       }
 
       return null;
     }
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, update) {
-            void change(VoidCallback action) {
-              update(() {
-                action();
-                error = checkConflict();
-              });
-            }
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, update) {
+              void change(VoidCallback action) {
+                update(() {
+                  action();
+                  error = checkConflict();
+                });
+              }
 
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(
-                  color: primary,
-                  width: 2,
-                ),
-              ),
-              child: SizedBox(
-                width: 730,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(30),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        original == null
-                            ? 'Add Class Schedule'
-                            : 'Edit Class Schedule',
-                        style: _style(
-                          28,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      _dropdown<String>(
-                        'Subject',
-                        subject,
-                        subjects,
-                        (v) => change(() => subject = v),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _dropdown<String>(
-                              'Instructor',
-                              instructor,
-                              instructors,
-                              (v) => change(
-                                () => instructor = v,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: _dropdown<String>(
-                              'Room',
-                              room,
-                              rooms,
-                              (v) => change(() => room = v),
-                              invalid: error != null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _dropdown<int>(
-                              'Day',
-                              day,
-                              List.generate(6, (i) => i),
-                              (v) => change(() => day = v),
-                              display: (v) => days[v],
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: _dropdown<int>(
-                              'Start time',
-                              start,
-                              times,
-                              (v) => change(() => start = v),
-                              display: _time,
-                              invalid: error != null,
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: _dropdown<int>(
-                              'End time',
-                              end,
-                              times,
-                              (v) => change(() => end = v),
-                              display: _time,
-                              invalid: error != null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: error == null
-                              ? const Color(0xFFF4F9FC)
-                              : const Color(0xFFFCE7E5),
-                          borderRadius:
-                              BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          error ??
-                              'The system checks room, '
-                              'instructor and block availability '
-                              'before saving.\n'
-                              'Class scheduling hours: '
-                              '8:00 AM–7:00 PM.',
-                          style: _style(
-                            14,
-                            color: error == null
-                                ? muted
-                                : red,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 25),
-                      Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.end,
-                        children: [
-                          _button(
-                            'Cancel',
-                            () => Navigator.pop(
-                              dialogContext,
-                            ),
-                            filled: false,
-                          ),
-                          const SizedBox(width: 12),
-                          _button(
-                            'Save Schedule',
-                            error != null
-                                ? null
-                                : () {
-                                    final conflict =
-                                        checkConflict();
-
-                                    if (conflict != null) {
-                                      update(() {
-                                        error = conflict;
-                                      });
-                                      return;
-                                    }
-
-                                    setState(() {
-                                      if (original == null) {
-                                        _sessions.add(
-                                          AdminClassSession(
-                                            subject: subject,
-                                            instructor:
-                                                instructor,
-                                            room: room,
-                                            day: day,
-                                            start: start,
-                                            end: end,
-                                          ),
-                                        );
-                                      } else {
-                                        original.updated =
-                                            original.updated ||
-                                            original.room !=
-                                                room;
-                                        original.subject =
-                                            subject;
-                                        original.instructor =
-                                            instructor;
-                                        original.room = room;
-                                        original.day = day;
-                                        original.start = start;
-                                        original.end = end;
-                                      }
-                                    });
-
-                                    Navigator.pop(
-                                      dialogContext,
-                                    );
-
-                                    _message(
-                                      'Schedule saved. (Demo)',
-                                    );
-                                  },
-                          ),
-                        ],
-                      ),
-                    ],
+              return Dialog(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(
+                    color: primary,
+                    width: 2,
                   ),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+                child: SizedBox(
+                  width: 730,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(30),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          original == null
+                              ? 'Add Class Schedule'
+                              : 'Edit Class Schedule',
+                          style: _style(
+                            28,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Subject', style: _style(14)),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: subjectController,
+                          style: _style(14),
+                          decoration: _inputDecoration(
+                            hint: 'e.g. IT 331 – Application Development',
+                          ),
+                          onChanged: (_) => change(() {}),
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Instructor', style: _style(14)),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: instructorController,
+                                    style: _style(14),
+                                    decoration: _inputDecoration(
+                                      hint: 'e.g. Mr. Manalo',
+                                    ),
+                                    onChanged: (_) => change(() {}),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 22),
+                                child: _dropdown<String>(
+                                  'Room',
+                                  room,
+                                  roomChoices,
+                                  (v) => change(() => room = v),
+                                  invalid: error != null,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _dropdown<int>(
+                                'Day',
+                                day,
+                                dayChoices,
+                                (v) => change(() => day = v),
+                                display: (v) => days[v],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: _dropdown<int>(
+                                'Start time',
+                                start,
+                                times,
+                                (v) => change(() => start = v),
+                                display: _time,
+                                invalid: error != null,
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: _dropdown<int>(
+                                'End time',
+                                end,
+                                times,
+                                (v) => change(() => end = v),
+                                display: _time,
+                                invalid: error != null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: error == null
+                                ? const Color(0xFFF4F9FC)
+                                : const Color(0xFFFCE7E5),
+                            borderRadius:
+                                BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            error ??
+                                'The system checks room, '
+                                'instructor and block availability '
+                                'before saving.\n'
+                                'Class scheduling hours: '
+                                '7:00 AM–7:00 PM.',
+                            style: _style(
+                              14,
+                              color: error == null
+                                  ? muted
+                                  : red,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 25),
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment.end,
+                          children: [
+                            if (original != null) ...[
+                              _button(
+                                'Delete',
+                                saving
+                                    ? null
+                                    : () async {
+                                        if (!SupabaseConfig.isInitialized) {
+                                          update(() {
+                                            error = 'Supabase is not configured.';
+                                          });
+                                          return;
+                                        }
+                                        update(() {
+                                          saving = true;
+                                          error = null;
+                                        });
+                                        try {
+                                          await RoomService.instance
+                                              .deleteClassSchedule(original.id);
+                                          await _loadData();
+                                          if (!dialogContext.mounted) return;
+                                          Navigator.pop(dialogContext);
+                                          if (mounted) {
+                                            _message('Schedule deleted.');
+                                          }
+                                        } on PostgrestException catch (e) {
+                                          update(() {
+                                            error = e.message;
+                                            saving = false;
+                                          });
+                                        } catch (e) {
+                                          update(() {
+                                            error = e.toString();
+                                            saving = false;
+                                          });
+                                        }
+                                      },
+                                filled: false,
+                                danger: true,
+                              ),
+                              const Spacer(),
+                            ],
+                            _button(
+                              'Cancel',
+                              saving
+                                  ? null
+                                  : () => Navigator.pop(dialogContext),
+                              filled: false,
+                            ),
+                            const SizedBox(width: 12),
+                            _button(
+                              saving ? 'Saving...' : 'Save Schedule',
+                              saving
+                                  ? null
+                                  : () async {
+                                      final cleanSubject =
+                                          subjectController.text.trim();
+                                      final cleanInstructor =
+                                          instructorController.text.trim();
+                                      if (cleanSubject.isEmpty) {
+                                        update(() {
+                                          error = 'Subject is required.';
+                                        });
+                                        return;
+                                      }
+                                      if (cleanInstructor.isEmpty) {
+                                        update(() {
+                                          error = 'Instructor is required.';
+                                        });
+                                        return;
+                                      }
+
+                                      final conflict = checkConflict();
+                                      if (conflict != null) {
+                                        update(() {
+                                          error = conflict;
+                                        });
+                                        return;
+                                      }
+
+                                      if (!SupabaseConfig.isInitialized) {
+                                        update(() {
+                                          error = 'Supabase is not configured.';
+                                        });
+                                        return;
+                                      }
+
+                                      final matchedRooms = _dbRooms.where(
+                                        (r) => r.code == room,
+                                      );
+                                      if (matchedRooms.isEmpty) {
+                                        update(() {
+                                          error =
+                                              'Selected room was not found in the database.';
+                                        });
+                                        return;
+                                      }
+                                      final targetRoom = matchedRooms.first;
+
+                                      update(() {
+                                        saving = true;
+                                        error = null;
+                                      });
+
+                                      try {
+                                        final payload = ClassSession(
+                                          id: original?.id ?? '',
+                                          roomId: targetRoom.id,
+                                          roomCode: targetRoom.code,
+                                          subject: cleanSubject,
+                                          instructor: cleanInstructor,
+                                          block: original?.block ?? _block,
+                                          dayOfWeek: day,
+                                          startMinute: start,
+                                          endMinute: end,
+                                        );
+
+                                        if (original == null) {
+                                          await RoomService.instance
+                                              .createClassSchedule(payload);
+                                        } else {
+                                          await RoomService.instance
+                                              .updateClassSchedule(payload);
+                                        }
+
+                                        await _loadData();
+                                        if (!dialogContext.mounted) return;
+                                        Navigator.pop(dialogContext);
+                                        if (mounted) {
+                                          _message('Schedule saved.');
+                                        }
+                                      } on PostgrestException catch (e) {
+                                        update(() {
+                                          error = e.message;
+                                          saving = false;
+                                        });
+                                      } catch (e) {
+                                        update(() {
+                                          error = e.toString();
+                                          saving = false;
+                                        });
+                                      }
+                                    },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      subjectController.dispose();
+      instructorController.dispose();
+    }
   }
 
   InputDecoration _inputDecoration({
@@ -1885,22 +1986,31 @@ if (label == 'Room' ||
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final session in _sessions)
-                  ListTile(
-                    title: Text(
-                      session.subject,
-                      style: _style(14),
+                if (_sessions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No class sessions for $_block yet.',
+                      style: _style(14, color: muted),
                     ),
-                    subtitle: Text(
-                      '${days[session.day]} · '
-                      '${_range(session.start, session.end)}',
-                      style: _style(12, color: muted),
+                  )
+                else
+                  for (final session in _sessions)
+                    ListTile(
+                      title: Text(
+                        session.subject,
+                        style: _style(14),
+                      ),
+                      subtitle: Text(
+                        '${days[session.dayOfWeek]} · '
+                        '${_range(session.startMinute, session.endMinute)}',
+                        style: _style(12, color: muted),
+                      ),
+                      trailing: _button('Edit', () {
+                        Navigator.pop(dialogContext);
+                        _editSchedule(session);
+                      }),
                     ),
-                    trailing: _button('Edit', () {
-                      Navigator.pop(dialogContext);
-                      _editSchedule(session);
-                    }),
-                  ),
               ],
             ),
           ),
@@ -1918,6 +2028,462 @@ if (label == 'Room' ||
         );
       },
     );
+  }
+
+  // ROOM MANAGEMENT PAGE
+  Widget _roomsPage() {
+    final q = _roomSearch.trim().toLowerCase();
+    final filteredRooms = _dbRooms.where((room) {
+      if (q.isEmpty) return true;
+      return room.code.toLowerCase().contains(q) ||
+          room.roomType.toLowerCase().contains(q) ||
+          room.floorLabel.toLowerCase().contains(q) ||
+          room.equipment.any((item) => item.toLowerCase().contains(q));
+    }).toList();
+
+    final activeCount = _dbRooms.where((r) => r.isActive).length;
+    final inactiveCount = _dbRooms.length - activeCount;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Manage Rooms',
+                style: _style(60, weight: FontWeight.w700),
+              ),
+            ),
+            _button(
+              'Refresh',
+              _loading ? null : _loadData,
+              filled: false,
+            ),
+            const SizedBox(width: 12),
+            _button('Add Room', () => _editRoomDialog()),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _summaryRow([
+          ['${_dbRooms.length}', 'Total Facilities'],
+          ['$activeCount', 'Active Rooms'],
+          ['$inactiveCount', 'Inactive Rooms'],
+        ]),
+        const SizedBox(height: 20),
+        TextFormField(
+          initialValue: _roomSearch,
+          style: _style(14),
+          decoration: _inputDecoration(
+            hint: 'Search by room code, floor, type, or equipment',
+            prefix: const Icon(Icons.search, color: muted),
+          ),
+          onChanged: (value) {
+            setState(() {
+              _roomSearch = value;
+            });
+          },
+        ),
+        const SizedBox(height: 20),
+        _panel(
+          filteredRooms.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(40),
+                  child: Center(
+                    child: Text(
+                      _dbRooms.isEmpty
+                          ? 'No rooms loaded yet.'
+                          : 'No rooms match "$_roomSearch".',
+                      style: _style(16, color: muted),
+                    ),
+                  ),
+                )
+              : _table(
+                  [
+                    'Code',
+                    'Floor',
+                    'Type',
+                    'Capacity',
+                    'Equipment',
+                    'Status',
+                    'Action',
+                  ],
+                  filteredRooms.map((room) {
+                    return [
+                      _cell(room.code, bold: true),
+                      _cell(room.floorLabel),
+                      _cell(room.roomType),
+                      _cell('${room.capacity} seats'),
+                      _cell(
+                        room.equipment.isEmpty
+                            ? '—'
+                            : room.equipment.join(', '),
+                      ),
+                      _badge(
+                        room.isActive ? 'Active' : 'Inactive',
+                        conflict: !room.isActive,
+                      ),
+                      _button('Edit', () => _editRoomDialog(room)),
+                    ];
+                  }).toList(),
+                  rowHeight: 82,
+                  widths: const {
+                    0: FlexColumnWidth(1.2),
+                    1: FlexColumnWidth(1.0),
+                    2: FlexColumnWidth(1.5),
+                    3: FlexColumnWidth(0.9),
+                    4: FlexColumnWidth(2.0),
+                    5: FlexColumnWidth(1.1),
+                    6: FlexColumnWidth(0.9),
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _editRoomDialog([Room? original]) async {
+    const allowedRoomTypes = [
+      'Lecture Room',
+      'Laboratory',
+      'Facility',
+    ];
+    final codeController = TextEditingController(
+      text: original?.code ?? '',
+    );
+    final capacityController = TextEditingController(
+      text: original != null ? '${original.capacity}' : '40',
+    );
+    final equipmentController = TextEditingController(
+      text: original?.equipment.join(', ') ?? '',
+    );
+
+    int floor = original?.floor ?? 1;
+    String roomType = original != null &&
+            allowedRoomTypes.contains(original.roomType)
+        ? original.roomType
+        : allowedRoomTypes.first;
+    bool isActive = original?.isActive ?? true;
+    bool saving = false;
+    String? error;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, update) {
+              return Dialog(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: primary, width: 2),
+                ),
+                child: SizedBox(
+                  width: 640,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(30),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          original == null ? 'Add Room' : 'Edit Room',
+                          style: _style(28, weight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Room Code', style: _style(14)),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: codeController,
+                                    style: _style(14),
+                                    decoration: _inputDecoration(
+                                      hint: 'e.g. CICS 401',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 22),
+                                child: _dropdown<int>(
+                                  'Floor',
+                                  floor,
+                                  const [1, 2, 3, 4, 5],
+                                  (v) => update(() => floor = v),
+                                  display: (v) => 'Floor $v',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 22),
+                                child: _dropdown<String>(
+                                  'Room Type',
+                                  roomType,
+                                  allowedRoomTypes,
+                                  (v) => update(() => roomType = v),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Capacity', style: _style(14)),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: capacityController,
+                                    keyboardType: TextInputType.number,
+                                    style: _style(14),
+                                    decoration: _inputDecoration(hint: '40'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Equipment (comma-separated)',
+                          style: _style(14),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: equipmentController,
+                          style: _style(14),
+                          decoration: _inputDecoration(
+                            hint: 'e.g. Projector, AC, Whiteboard, 40 PCs',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Active for reservations',
+                            style: _style(14, weight: FontWeight.w600),
+                          ),
+                          value: isActive,
+                          activeTrackColor: primary,
+                          onChanged: (v) => update(() => isActive = v),
+                        ),
+                        if (error != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFCE7E5),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              error!,
+                              style: _style(13, color: red),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 22),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (original != null) ...[
+                              _button(
+                                'Delete',
+                                saving
+                                    ? null
+                                    : () async {
+                                        final confirmed =
+                                            await showDialog<bool>(
+                                          context: dialogContext,
+                                          builder: (confirmContext) {
+                                            return AlertDialog(
+                                              backgroundColor: Colors.white,
+                                              title: Text(
+                                                'Delete ${original.code}?',
+                                                style: _style(
+                                                  20,
+                                                  weight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              content: Text(
+                                                'Deleting this room removes its class schedules. '
+                                                'Rooms with existing reservations cannot be deleted—deactivate them instead.',
+                                                style: _style(14),
+                                              ),
+                                              actions: [
+                                                _button(
+                                                  'Cancel',
+                                                  () => Navigator.pop(
+                                                    confirmContext,
+                                                    false,
+                                                  ),
+                                                  filled: false,
+                                                ),
+                                                _button(
+                                                  'Delete',
+                                                  () => Navigator.pop(
+                                                    confirmContext,
+                                                    true,
+                                                  ),
+                                                  danger: true,
+                                                ),
+                                              ],
+                                            );
+                                          },
+                                        );
+                                        if (confirmed != true) return;
+                                        if (!SupabaseConfig.isInitialized) {
+                                          update(() {
+                                            error =
+                                                'Supabase is not configured.';
+                                          });
+                                          return;
+                                        }
+                                        update(() {
+                                          saving = true;
+                                          error = null;
+                                        });
+                                        try {
+                                          await RoomService.instance
+                                              .deleteRoom(original.id);
+                                          await _loadData();
+                                          if (!dialogContext.mounted) return;
+                                          Navigator.pop(dialogContext);
+                                          if (mounted) {
+                                            _message('Room deleted.');
+                                          }
+                                        } on PostgrestException catch (e) {
+                                          update(() {
+                                            error = e.code == '23503'
+                                                ? 'This room has existing reservation records and cannot be deleted. Turn off "Active for reservations" instead.'
+                                                : e.message;
+                                            saving = false;
+                                          });
+                                        } catch (e) {
+                                          update(() {
+                                            error = e.toString();
+                                            saving = false;
+                                          });
+                                        }
+                                      },
+                                filled: false,
+                                danger: true,
+                              ),
+                              const Spacer(),
+                            ],
+                            _button(
+                              'Cancel',
+                              saving
+                                  ? null
+                                  : () => Navigator.pop(dialogContext),
+                              filled: false,
+                            ),
+                            const SizedBox(width: 12),
+                            _button(
+                              saving ? 'Saving...' : 'Save Room',
+                              saving
+                                  ? null
+                                  : () async {
+                                      final code = codeController.text.trim();
+                                      final capacity = int.tryParse(
+                                        capacityController.text.trim(),
+                                      );
+                                      if (code.isEmpty) {
+                                        update(() {
+                                          error = 'Room code is required.';
+                                        });
+                                        return;
+                                      }
+                                      if (capacity == null || capacity <= 0) {
+                                        update(() {
+                                          error =
+                                              'Capacity must be greater than zero.';
+                                        });
+                                        return;
+                                      }
+                                      if (!SupabaseConfig.isInitialized) {
+                                        update(() {
+                                          error = 'Supabase is not configured.';
+                                        });
+                                        return;
+                                      }
+
+                                      final equipment = equipmentController.text
+                                          .split(',')
+                                          .map((item) => item.trim())
+                                          .where((item) => item.isNotEmpty)
+                                          .toList();
+
+                                      update(() {
+                                        saving = true;
+                                        error = null;
+                                      });
+
+                                      try {
+                                        final room = Room(
+                                          id: original?.id ?? '',
+                                          code: code,
+                                          floor: floor,
+                                          capacity: capacity,
+                                          roomType: roomType,
+                                          equipment: equipment,
+                                          isActive: isActive,
+                                        );
+                                        if (original == null) {
+                                          await RoomService.instance
+                                              .createRoom(room);
+                                        } else {
+                                          await RoomService.instance
+                                              .updateRoom(room);
+                                        }
+                                        await _loadData();
+                                        if (!dialogContext.mounted) return;
+                                        Navigator.pop(dialogContext);
+                                        if (mounted) {
+                                          _message('Room saved.');
+                                        }
+                                      } on PostgrestException catch (e) {
+                                        update(() {
+                                          error = e.message;
+                                          saving = false;
+                                        });
+                                      } catch (e) {
+                                        update(() {
+                                          error = e.toString();
+                                          saving = false;
+                                        });
+                                      }
+                                    },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      codeController.dispose();
+      capacityController.dispose();
+      equipmentController.dispose();
+    }
   }
 
   // COLLEGE NAVIGATION MENU
@@ -2088,9 +2654,41 @@ if (label == 'Room' ||
                                     CrossAxisAlignment.start,
                                 children: [
                                   _breadcrumb(),
+                                  if (_loading) ...[
+                                    const SizedBox(height: 8),
+                                    const LinearProgressIndicator(
+                                      color: primary,
+                                    ),
+                                  ],
+                                  if (_loadError != null) ...[
+                                    const SizedBox(height: 12),
+                                    _panel(
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              _loadError!,
+                                              style: _style(
+                                                13,
+                                                color: red,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          _button(
+                                            'Retry',
+                                            _loadData,
+                                            filled: false,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 10),
                                   if (_page == 'programs')
                                     _programsPage()
+                                  else if (_page == 'rooms')
+                                    _roomsPage()
                                   else if (_page == 'year')
                                     _yearPage()
                                   else

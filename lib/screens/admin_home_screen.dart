@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../models/class_session.dart';
+import '../models/reservation.dart';
+import '../models/room.dart';
+import '../services/auth_service.dart';
+import '../services/reservation_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_reports_screen.dart';
 import 'admin_profile_screen.dart';
@@ -22,7 +29,81 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   static const accent = Color(0xFF488AA9);
   static const border = Color(0xFF5B8DAB);
 
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   bool _menuOpen = false;
+  bool _loading = false;
+  List<Reservation> _reservations = const [];
+  List<Room> _rooms = const [];
+  List<ClassSession> _schedules = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        ReservationService.instance.getAllReservations(),
+        RoomService.instance.getRooms(activeOnly: false),
+        RoomService.instance.getAllSchedules(),
+      ]);
+
+      final reservations = results[0] as List<Reservation>;
+      final rooms = results[1] as List<Room>;
+      final schedules = results[2] as List<ClassSession>;
+
+      try {
+        final profile = await AuthService.instance.getCurrentProfile();
+        if (profile != null) {
+          AdminAccount.syncFromProfile(profile);
+        }
+      } catch (_) {}
+
+      final pendingCount =
+          reservations.where((r) => r.status == 'pending').length;
+      AdminApprovalsScreen.pendingCount = pendingCount;
+
+      if (!mounted) return;
+      setState(() {
+        _reservations = reservations;
+        _rooms = rooms;
+        _schedules = schedules;
+      });
+    } catch (_) {
+      // Preserve loaded snapshot if background refresh fails.
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  String _shortDate(DateTime date) =>
+      '${_months[date.month - 1]} ${date.day}';
 
   TextStyle _style(
     double size, {
@@ -37,15 +118,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   // FEATURE NAVIGATION
-  
 
-Future<void> _openFeature(String feature) async {
-  await AdminNavigation.open(context, feature);
+  Future<void> _openFeature(String feature) async {
+    await AdminNavigation.open(context, feature);
 
-  if (mounted) {
-    setState(() {});
+    if (mounted) {
+      setState(() {});
+      await _loadDashboard();
+    }
   }
-}
 
 
 
@@ -234,52 +315,54 @@ Future<void> _openFeature(String feature) async {
   }
 
   // ROOM APPROVALS SECTION
-  
-Widget _approvalSection() {
-  final pending = AdminApprovalsScreen.requests
-      .where((request) => request.status == 'Pending')
-      .toList();
 
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _sectionTitle('ROOM APPROVALS TO REVIEW'),
-      _panel(
-        color: primary,
-        padding: 15,
-        child: Column(
-          children: [
-            if (pending.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(30),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Center(
-                  child: Text(
-                    'No pending room approvals',
-                    style: _style(
-                      14,
-                      weight: FontWeight.w600,
+  Widget _approvalSection() {
+    final pending = _reservations
+        .where((request) => request.status == 'pending')
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('ROOM APPROVALS TO REVIEW'),
+        _panel(
+          color: primary,
+          padding: 15,
+          child: Column(
+            children: [
+              if (pending.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(30),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'No pending room approvals',
+                      style: _style(
+                        14,
+                        weight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              )
-            else
-              for (final request in pending.take(3))
-                _approvalCard(
-                  '${request.room} · ${request.faculty}',
-                  '${request.dateTime} · '
-                  '${request.purpose} · ${request.note}',
-                ),
-          ],
+                )
+              else
+                for (final request in pending.take(3))
+                  _approvalCard(
+                    '${request.roomCode ?? 'Room'} · '
+                    '${request.requesterName ?? 'Requester'}',
+                    '${_shortDate(request.reservationDate)} · '
+                    '${formatMinuteRange(request.startMinute, request.endMinute)} · '
+                    '${request.purpose} · ${request.participants} pax',
+                  ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
-}
+      ],
+    );
+  }
 
 
   // TODAY AT A GLANCE CARD
@@ -339,6 +422,13 @@ Widget _approvalSection() {
   
 
   Widget _glanceSection() {
+    final activeRooms = _rooms.where((r) => r.isActive).length;
+    final todayDay = DateTime.now().weekday - 1;
+    final classesToday =
+        _schedules.where((s) => s.dayOfWeek == todayDay).length;
+    final pendingRequests =
+        _reservations.where((r) => r.status == 'pending').length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -347,22 +437,22 @@ Widget _approvalSection() {
           children: [
             Expanded(
               child: _glanceCard(
-                '6 of 24',
-                'Rooms in use now',
+                '$activeRooms of ${_rooms.length}',
+                'Active facilities',
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _glanceCard(
-                '18',
+                '$classesToday',
                 'Classes today',
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _glanceCard(
-                '2',
-                'Urgent bookings',
+                '$pendingRequests',
+                'Pending requests',
               ),
             ),
           ],
@@ -879,17 +969,29 @@ Widget _examsPanel() {
                   ),
                 ),
               ),
-              const Spacer(),
-              _actionButton(
-                'Add exam schedule',
-                filled: true,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    _actionButton(
+                      'Add exam schedule',
+                      filled: true,
+                    ),
+                    _actionButton('Add block schedule'),
+                    _actionButton('Manage rooms'),
+                    _actionButton('Review approvals'),
+                  ],
+                ),
               ),
-              const SizedBox(width: 10),
-              _actionButton('Add block schedule'),
-              const SizedBox(width: 10),
-              _actionButton('Review approvals'),
             ],
           ),
+          if (_loading) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(color: primary),
+          ],
 
           const SizedBox(height: 16),
 
@@ -1017,25 +1119,33 @@ Widget _examsPanel() {
                   child: _bottomSection(
                     'RECENT ACTIVITY',
                     _panel(
-                      child: Column(
-                        children: [
-                          _infoRow(
-                            'Approved LAB 4',
-                            'Nov 30',
-                          ),
-                          _infoRow(
-                            'Report RR-0142 updated',
-                            'Nov 24',
-                          ),
-                          _infoRow(
-                            'CS 3103 schedule edited',
-                            'Nov 24',
-                          ),
-                          _infoRow(
-                            'Exam IT 220 added',
-                            'Nov 23',
-                          ),
-                        ],
+                      child: Builder(
+                        builder: (context) {
+                          final recent = _reservations
+                              .where((r) => r.status != 'pending')
+                              .take(4)
+                              .toList();
+                          if (recent.isEmpty) {
+                            return Center(
+                              child: Text(
+                                'No recent decisions yet',
+                                style: _style(12, color: accent),
+                              ),
+                            );
+                          }
+                          return Column(
+                            children: [
+                              for (final item in recent)
+                                _infoRow(
+                                  '${item.statusLabel} '
+                                  '${item.roomCode ?? 'Room'}',
+                                  _shortDate(
+                                    item.decidedAt ?? item.reservationDate,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),

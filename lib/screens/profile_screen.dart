@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import '../services/supabase_config.dart';
 import 'edit_profile_screen.dart';
 import 'dart:typed_data';
 import 'change_password_screen.dart';
@@ -8,6 +11,7 @@ import 'help_support_screen.dart';
 import 'signed_out_screen.dart';
 import 'schedule_screen.dart';
 import 'examination_screen.dart';
+import 'faculty_rooms_screen.dart';
 import 'floor_map_screen.dart';
 import 'alerts_screen.dart';
 
@@ -21,10 +25,45 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   String _fullName = 'Yela Cueto';
+  String _schoolId = '2023-01245';
   String _email = 'student@example.com';
   String _program = 'BS Computer Science';
   String _block = 'CS 3103';
   String _contact = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
+
+    try {
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        if (profile.fullName.isNotEmpty) _fullName = profile.fullName;
+        if (profile.schoolId != null && profile.schoolId!.isNotEmpty) {
+          _schoolId = profile.schoolId!;
+        }
+        if (profile.email.isNotEmpty) _email = profile.email;
+        if (profile.program != null && profile.program!.isNotEmpty) {
+          _program = profile.program!;
+        }
+        if (profile.block != null && profile.block!.isNotEmpty) {
+          _block = profile.block!;
+        }
+        if (profile.contact != null) _contact = profile.contact!;
+      });
+    } catch (_) {
+      // Keep fallback state if profile fetch fails.
+    }
+  }
 
   Uint8List? _profileImage;
   String _selectedOption = 'Edit profile';
@@ -116,8 +155,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
-  // Reserved for backend sign-out error handling.
-// ignore: unused_element
+  Future<void> _performSignOut() async {
+    try {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const SignedOutScreen(),
+        ),
+        (route) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showSignOutErrorDialog();
+    }
+  }
+
   void _showSignOutErrorDialog() {
   showDialog(
     context: context,
@@ -165,15 +219,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.pop(dialogContext);
-
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const SignedOutScreen(),
-                      ),
-                      (route) => false,
-                    );
+                    _performSignOut();
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: darkBlue,
@@ -281,15 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: ElevatedButton(
                   onPressed: () {
   Navigator.pop(dialogContext);
-
-  Navigator.pushAndRemoveUntil(
-    context,
-    MaterialPageRoute(
-      builder: (context) =>
-          const SignedOutScreen(),
-    ),
-    (route) => false,
-  );
+  _performSignOut();
 },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: darkBlue,
@@ -352,6 +390,7 @@ Widget _buildMenu(BuildContext context) {
   final menuItems = [
     'Home',
     'Class',
+    'Rooms',
     'Floor Map',
     'Examination',
     'Alerts',
@@ -414,6 +453,13 @@ Widget _buildMenu(BuildContext context) {
     this.context,
     MaterialPageRoute(
       builder: (context) => const ScheduleScreen(),
+    ),
+  );
+} else if (item == 'Rooms') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const FacultyRoomsScreen(),
     ),
   );
 } else if (item == 'Floor Map') {
@@ -580,7 +626,7 @@ Widget _buildMenu(BuildContext context) {
 
                           // STUDENT ROLE AND ID
                           Text(
-                            'Student · 2023-01245',
+                            'Student · $_schoolId',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
                               color: primaryColor,
@@ -612,13 +658,38 @@ Widget _buildMenu(BuildContext context) {
     );
 
     if (result != null && mounted) {
+      final newName = (result['fullName'] as String?) ?? _fullName;
+      final newEmail = (result['email'] as String?) ?? _email;
+      final newProgram = (result['program'] as String?) ?? _program;
+      final newBlock = (result['block'] as String?) ?? _block;
+      final newContact = (result['contact'] as String?) ?? _contact;
+      final newImage = result['profileImage'] as Uint8List?;
+
+      try {
+        await AuthService.instance.updateProfile(
+          fullName: newName,
+          program: newProgram,
+          block: newBlock,
+          contact: newContact,
+        );
+      } on AuthException catch (e) {
+        if (!mounted) return;
+        _showMessage(this.context, e.message);
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        _showMessage(this.context, 'Could not update profile: $e');
+        return;
+      }
+
+      if (!mounted) return;
       setState(() {
-        _fullName = result['fullName'] ?? _fullName;
-        _email = result['email'] ?? _email;
-        _program = result['program'] ?? _program;
-        _block = result['block'] ?? _block;
-        _contact = result['contact'] ?? _contact;
-        _profileImage = result['profileImage'] as Uint8List?;
+        _fullName = newName;
+        _email = newEmail;
+        _program = newProgram;
+        _block = newBlock;
+        _contact = newContact;
+        _profileImage = newImage;
       });
 
       _showMessage(

@@ -3,13 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import 'faculty_home_screen.dart';
+import 'home_screen.dart';
 
 class VerifyAccountScreen extends StatefulWidget {
   final String email;
+  final bool startCooldown;
 
   const VerifyAccountScreen({
     super.key,
     required this.email,
+    this.startCooldown = true,
   });
 
   @override
@@ -34,11 +40,16 @@ class _VerifyAccountScreenState
   Timer? _timer;
   int _seconds = 45;
   String? _errorMessage;
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _startTimer();
+    if (widget.startCooldown) {
+      _startTimer();
+    } else {
+      _seconds = 0;
+    }
   }
 
   void _startTimer() {
@@ -73,7 +84,9 @@ class _VerifyAccountScreenState
     return '${parts[0][0]}•••@${parts[1]}';
   }
 
-  void _verifyCode() {
+  Future<void> _verifyCode() async {
+    if (_isLoading) return;
+
     final code = _controllers
         .map((controller) => controller.text)
         .join();
@@ -86,45 +99,108 @@ class _VerifyAccountScreenState
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _errorMessage = null;
+      _isLoading = true;
     });
 
-    FocusScope.of(context).unfocus();
+    try {
+      await AuthService.instance.verifyEmailOtp(
+        email: widget.email,
+        token: code,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Verification form completed! (Demo only)',
+      final profile =
+          await AuthService.instance.getCurrentProfile(forceRefresh: true);
+      if (!mounted) return;
+
+      _timer?.cancel();
+      if (profile == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Account verified! Please sign in.'),
+            backgroundColor: primaryColor,
+          ),
+        );
+        Navigator.pop(context);
+        return;
+      }
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => profile.role == 'faculty'
+              ? const FacultyHomeScreen()
+              : const HomeScreen(),
         ),
-        backgroundColor: primaryColor,
-      ),
-    );
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Verification failed: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
-  void _resendCode() {
-    if (_seconds > 0) return;
-
-    for (final controller in _controllers) {
-      controller.clear();
-    }
+  Future<void> _resendCode() async {
+    if (_seconds > 0 || _isLoading) return;
 
     setState(() {
-      _seconds = 45;
+      _isLoading = true;
       _errorMessage = null;
     });
 
-    _startTimer();
-    _focusNodes[0].requestFocus();
+    try {
+      await AuthService.instance.resendSignupOtp(widget.email);
+      if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Resend code requested. (Demo only)',
+      for (final controller in _controllers) {
+        controller.clear();
+      }
+
+      setState(() {
+        _seconds = 45;
+      });
+
+      _startTimer();
+      _focusNodes[0].requestFocus();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Verification code resent to your email.'),
+          backgroundColor: primaryColor,
         ),
-        backgroundColor: primaryColor,
-      ),
-    );
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Could not resend code: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -153,7 +229,6 @@ class _VerifyAccountScreenState
           focusNode: _focusNodes[index],
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
-          maxLength: 1,
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
           ],
@@ -190,6 +265,24 @@ class _VerifyAccountScreenState
             setState(() {
               _errorMessage = null;
             });
+
+            if (value.length > 1) {
+              final startIndex = value.length >= 6 ? 0 : index;
+              for (var i = 0; i < value.length && startIndex + i < 6; i++) {
+                final digit = value[i];
+                _controllers[startIndex + i].value = TextEditingValue(
+                  text: digit,
+                  selection: const TextSelection.collapsed(offset: 1),
+                );
+              }
+              final nextIndex = startIndex + value.length;
+              if (nextIndex < 6) {
+                _focusNodes[nextIndex].requestFocus();
+              } else {
+                FocusScope.of(context).unfocus();
+              }
+              return;
+            }
 
             if (value.isNotEmpty && index < 5) {
               _focusNodes[index + 1].requestFocus();
@@ -346,7 +439,7 @@ class _VerifyAccountScreenState
                               width: 265,
                               height: 45,
                               child: ElevatedButton(
-                                onPressed: _verifyCode,
+                                onPressed: _isLoading ? null : _verifyCode,
                                 style:
                                     ElevatedButton.styleFrom(
                                   backgroundColor:
@@ -362,14 +455,23 @@ class _VerifyAccountScreenState
                                     ),
                                   ),
                                 ),
-                                child: Text(
-                                  'Verify',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 14,
-                                    fontWeight:
-                                        FontWeight.w600,
-                                  ),
-                                ),
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        'Verify',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight:
+                                              FontWeight.w600,
+                                        ),
+                                      ),
                               ),
                             ),
                           ),
@@ -382,7 +484,7 @@ class _VerifyAccountScreenState
                               width: 265,
                               height: 45,
                               child: ElevatedButton(
-                                onPressed: _seconds == 0
+                                onPressed: _seconds == 0 && !_isLoading
                                     ? _resendCode
                                     : null,
                                 style:

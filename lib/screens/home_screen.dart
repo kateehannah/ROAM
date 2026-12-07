@@ -1,10 +1,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../models/class_session.dart';
+import '../services/auth_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'profile_screen.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'schedule_screen.dart';
 import 'examination_screen.dart';
+import 'faculty_rooms_screen.dart';
 import 'floor_map_screen.dart';
 import 'alerts_screen.dart';
 
@@ -22,15 +27,78 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late bool _hasValidBlock;
-late String _currentBlock;
+  late String _currentBlock;
+  String _displayName = 'Student';
+  List<ClassSession> _classes = [];
+  bool _isLoadingClasses = false;
 
-@override
-void initState() {
-  super.initState();
+  static const _dayNames = [
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  ];
 
-  _hasValidBlock = widget.hasValidBlock;
-  _currentBlock = _hasValidBlock ? 'CS 3103' : 'CS 3104';
-}
+  @override
+  void initState() {
+    super.initState();
+
+    _hasValidBlock = widget.hasValidBlock;
+    _currentBlock = _hasValidBlock ? 'CS 3103' : 'CS 3104';
+    final cached = AuthService.instance.cachedProfile;
+    if (cached != null && cached.fullName.trim().isNotEmpty) {
+      _displayName = cached.fullName.trim();
+    }
+    if (cached?.block != null && cached!.block!.trim().isNotEmpty) {
+      _currentBlock = cached.block!.trim();
+    }
+    _loadProfileAndClasses();
+  }
+
+  Future<void> _loadProfileAndClasses() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
+
+    try {
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted) return;
+      if (profile != null) {
+        setState(() {
+          if (profile.fullName.trim().isNotEmpty) {
+            _displayName = profile.fullName.trim();
+          }
+          if (profile.block != null && profile.block!.trim().isNotEmpty) {
+            _currentBlock = profile.block!.trim();
+          }
+        });
+      }
+    } catch (_) {
+      // Keep cached/default display name if profile fetch fails.
+    }
+
+    await _loadClasses();
+  }
+
+  Future<void> _loadClasses() async {
+    if (!SupabaseConfig.isInitialized || !_hasValidBlock) return;
+
+    setState(() {
+      _isLoadingClasses = true;
+    });
+
+    try {
+      final rows = await RoomService.instance.getSchedulesForBlock(_currentBlock);
+      if (!mounted) return;
+      setState(() {
+        _classes = rows;
+        _isLoadingClasses = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingClasses = false;
+      });
+    }
+  }
   final ScrollController _classScrollController =
       ScrollController();
 
@@ -64,6 +132,7 @@ Future<void> _openSchedule() async {
       _currentBlock = result['block'] as String;
       _hasValidBlock = result['hasValidBlock'] as bool;
     });
+    _loadClasses();
   }
 }
   // TEMPORARY NOTIFICATION
@@ -156,12 +225,16 @@ Future<void> _openSchedule() async {
             crossAxisAlignment:
                 CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
 
@@ -170,10 +243,12 @@ Future<void> _openSchedule() async {
               Expanded(
                 child: Text(
                   description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                     fontSize: 10,
                     color: Colors.white,
-                    height: 1.5,
+                    height: 1.4,
                   ),
                 ),
               ),
@@ -270,6 +345,7 @@ Widget _buildMenu(BuildContext context) {
   final menuItems = [
     'Home',
     'Class',
+    'Rooms',
     'Floor Map',
     'Examination',
     'Alerts',
@@ -322,18 +398,27 @@ Widget _buildMenu(BuildContext context) {
                     borderRadius: BorderRadius.circular(20),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),
-                      onTap: () {
+                      onTap: () async {
   Navigator.pop(context);
 
   if (item == 'Profile') {
-    Navigator.push(
+    await Navigator.push(
       this.context,
       MaterialPageRoute(
         builder: (context) => const ProfileScreen(),
       ),
     );
+    if (!mounted) return;
+    _loadProfileAndClasses();
   } else if (item == 'Class') {
   _openSchedule();
+} else if (item == 'Rooms') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const FacultyRoomsScreen(),
+    ),
+  );
 } else if (item == 'Floor Map') {
   Navigator.push(
     this.context,
@@ -544,7 +629,7 @@ Widget _wrongBlockCard() {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Yela Cueto!',
+                              '$_displayName!',
                               style: GoogleFonts.poppins(
                                 fontSize: 49,
                                 fontWeight: FontWeight.w800,
@@ -596,62 +681,65 @@ else
                                 color: darkBlue,
                               ),
                             ),
-                            child: Scrollbar(
-  controller: _classScrollController,
-  thumbVisibility: true,
-  thickness: 8,
-  radius: const Radius.circular(10),
-  child: ListView(
-    controller: _classScrollController,
-    primary: false,
-    padding: const EdgeInsets.only(
-      right: 10,
-    ),
-                                
-                                children: [
-                                  _classCard(
-                                    subject:
-                                        'IT 331 - Application Development',
-                                    schedule:
-                                        '8:00–9:30 AM · CICS 401',
-                                   onTap: () {
-  _showClassDetails(
-    subject: 'IT 331 - Application Development',
-    room: 'CICS 401',
-    time: '8:00–9:30 AM',
-  );
-},
-                                  ),
+                            child: _isLoadingClasses
+                                ? const Center(
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : _classes.isEmpty
+                                    ? Center(
+                                        child: Text(
+                                          'No classes scheduled for $_currentBlock.',
+                                          textAlign: TextAlign.center,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      )
+                                    : Scrollbar(
+                                        controller: _classScrollController,
+                                        thumbVisibility: true,
+                                        thickness: 8,
+                                        radius: const Radius.circular(10),
+                                        child: ListView.builder(
+                                          controller: _classScrollController,
+                                          primary: false,
+                                          padding: const EdgeInsets.only(
+                                            right: 10,
+                                          ),
+                                          itemCount: _classes.length,
+                                          itemBuilder: (context, index) {
+                                            final session = _classes[index];
+                                            final timeRange = formatMinuteRange(
+                                              session.startMinute,
+                                              session.endMinute,
+                                            );
+                                            final roomCode =
+                                                session.roomCode ?? 'TBA';
+                                            final todayIndex =
+                                                DateTime.now().weekday - 1;
+                                            final dayPrefix =
+                                                session.dayOfWeek == todayIndex
+                                                    ? ''
+                                                    : '${_dayNames[session.dayOfWeek]} · ';
 
-                                  _classCard(
-                                    subject:
-                                        'IT 321 - Human-computer Interaction',
-                                    schedule:
-                                        '9:30–10:00 AM · CICS 401',
-                                    onTap: () {
-  _showClassDetails(
-    subject: 'IT 321 - Human-computer Interaction',
-    room: 'CICS 401',
-    time: '9:30–10:00 AM',
-  );
-},
-                                  ),
-
-                                 
-                                  _classCard(
-  subject: 'IT 332 - Data Analysis',
-  schedule: '10:00–11:30 AM · CICS 402',
-  onTap: () {
-  _showClassDetails(
-    subject: 'IT 332 - Data Analysis',
-    room: 'CICS 402',
-    time: '10:00–11:30 AM',
-  );
-},
-),
-                                ],
-                              ),
-                            ),
+                                            return _classCard(
+                                              subject: session.subject,
+                                              schedule:
+                                                  '$dayPrefix$timeRange · $roomCode',
+                                              onTap: () {
+                                                _showClassDetails(
+                                                  subject: session.subject,
+                                                  room: roomCode,
+                                                  time: timeRange,
+                                                );
+                                              },
+                                            );
+                                          },
+                                        ),
+                                      ),
                           ),
 
                           const SizedBox(height: 20),
@@ -727,6 +815,50 @@ else
     ),
   );
 },
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Rooms',
+                                  description:
+                                      'Check availability and reserve',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const FacultyRoomsScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'My Requests',
+                                  description:
+                                      'Track pending and approved requests',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const FacultyRoomsScreen(
+                                          initialPage: 'bookings',
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ],

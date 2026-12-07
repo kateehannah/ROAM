@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
 import 'reset_password_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class _ForgotPasswordScreenState
     extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  bool _isSending = false;
 
   static const primaryColor = Color(0xFF2B6D86);
   static const darkBlue = Color(0xFF17485F);
@@ -31,21 +34,55 @@ class _ForgotPasswordScreenState
     super.dispose();
   }
 
-  void _sendResetLink() {
-  if (_formKey.currentState!.validate()) {
-    FocusScope.of(context).unfocus();
+  Future<void> _sendResetLink() async {
+    if (!_formKey.currentState!.validate() || _isSending) {
+      return;
+    }
 
-    Navigator.push(
-  context,
-  MaterialPageRoute(
-    builder: (context) =>
-        ResetPasswordScreen(
-      role: widget.role,
-    ),
-  ),
-);
+    FocusScope.of(context).unfocus();
+    final email = _emailController.text.trim().toLowerCase();
+
+    setState(() {
+      _isSending = true;
+    });
+
+    try {
+      await AuthService.instance.sendPasswordReset(email);
+      if (!mounted) return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ResetPasswordScreen(
+            role: widget.role,
+            email: email,
+          ),
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not send reset code: $e'),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +286,7 @@ class _ForgotPasswordScreenState
                                 width: 305,
                                 height: 45,
                                 child: ElevatedButton(
-                                  onPressed: _sendResetLink,
+                                  onPressed: _isSending ? null : _sendResetLink,
                                   style:
                                       ElevatedButton.styleFrom(
                                     backgroundColor:
@@ -262,13 +299,22 @@ class _ForgotPasswordScreenState
                                           BorderRadius.circular(30),
                                     ),
                                   ),
-                                  child: Text(
-                                    'Send reset link',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                  child: _isSending
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(
+                                          'Send reset link',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),

@@ -1,62 +1,17 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dotted_border/dotted_border.dart';
-
-class FacultyRoom {
-  final String name;
-  final int floor;
-  final int capacity;
-  final String type;
-
-  const FacultyRoom(
-    this.name,
-    this.floor,
-    this.capacity,
-    this.type,
-  );
-
-  String get displayName =>
-      name.startsWith('ROOM')
-          ? name.replaceFirst('ROOM', 'CICS')
-          : name;
-}
-
-class RoomSlot {
-  final int start;
-  final int end;
-  final String? subject;
-  final String? details;
-
-  const RoomSlot(
-    this.start,
-    this.end, {
-    this.subject,
-    this.details,
-  });
-
-  bool get available => subject == null;
-}
-
-class RoomBooking {
-  final FacultyRoom room;
-  final DateTime date;
-  final int start;
-  final int end;
-  final String block;
-  final String purpose;
-  final int participants;
-
-  const RoomBooking({
-    required this.room,
-    required this.date,
-    required this.start,
-    required this.end,
-    required this.block,
-    required this.purpose,
-    required this.participants,
-  });
-}
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:table_calendar/table_calendar.dart';
+import '../models/class_session.dart';
+import '../models/reservation.dart';
+import '../models/room.dart';
+import '../services/auth_service.dart';
+import '../services/reservation_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 
 class FacultyRoomsScreen extends StatefulWidget {
   final String initialPage;
@@ -83,27 +38,41 @@ class _FacultyRoomsScreenState
   final _searchController = TextEditingController();
   final _participantsController =
       TextEditingController(text: '40');
+  final _customPurposeController = TextEditingController();
 
   final _formKey = GlobalKey<FormState>();
 
- late String _page;
+  late String _page;
 
-@override
-void initState() {
-  super.initState();
-  _page = widget.initialPage;
-}
+  List<Room> _rooms = [];
+  bool _isLoadingRooms = false;
+  String? _roomsError;
+
+  List<DayTimeSlot> _timeline = [];
+  bool _isLoadingTimeline = false;
+  String? _timelineError;
+
+  List<Reservation> _myReservations = [];
+  bool _isLoadingReservations = false;
+  String? _reservationsError;
+  String _statusFilter = 'all';
+  bool _isSubmittingBooking = false;
+  StreamSubscription<List<Reservation>>? _reservationsSub;
+
+  late DateTime _selectedDate;
+  late DateTime _focusedDate;
+  CalendarFormat _calendarFormat = CalendarFormat.week;
+
   String _search = '';
 
-  int _selectedFloor = 1;
-  int _selectedDay = 0;
+  int _selectedFloor = 0;
 
-  FacultyRoom? _selectedRoom;
+  Room? _selectedRoom;
 
   String _selectedBlock = 'CS 3103';
   String _purpose = 'Make-up class';
 
-  DateTime _bookingDate = DateTime(2026, 12, 7);
+  late DateTime _bookingDate;
 
   int _start = 780;
   int _end = 900;
@@ -119,170 +88,163 @@ void initState() {
     'Sunday',
   ];
 
-  final List<FacultyRoom> _rooms = [
-    for (int i = 101; i <= 106; i++)
-      FacultyRoom('ROOM $i', 1, 50, 'Lecture Room'),
+  @override
+  void initState() {
+    super.initState();
+    _page = widget.initialPage;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    _selectedDate = today;
+    _focusedDate = today;
+    _bookingDate = today;
+    final cachedBlock = AuthService.instance.cachedProfile?.block?.trim();
+    if (cachedBlock != null && cachedBlock.isNotEmpty) {
+      _selectedBlock = cachedBlock;
+    }
+    _loadRooms();
+    _loadMyReservations();
+    _subscribeToMyReservations();
+  }
 
-    const FacultyRoom('ROOM 201', 2, 50, 'Lecture Room'),
-    const FacultyRoom('ROOM 202', 2, 50, 'Lecture Room'),
+  Future<void> _loadMyReservations() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
 
-    for (int i = 1; i <= 6; i++)
-      FacultyRoom('LAB $i', 3, 40, 'Laboratory'),
+    setState(() {
+      _isLoadingReservations = true;
+      _reservationsError = null;
+    });
 
-    const FacultyRoom('ROOM 401', 4, 50, 'Lecture Room'),
-    const FacultyRoom('Physics Lab', 4, 40, 'Laboratory'),
-    const FacultyRoom('SMART Room', 4, 50, 'Facility'),
-    const FacultyRoom('EDL', 4, 50, 'Facility'),
-    const FacultyRoom('ITL', 4, 50, 'Facility'),
+    try {
+      final rows = await ReservationService.instance.getMyReservations();
+      if (!mounted) return;
+      setState(() {
+        _myReservations = rows;
+        _isLoadingReservations = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reservationsError = 'Could not load reservations: $e';
+        _isLoadingReservations = false;
+      });
+    }
+  }
 
-    for (int i = 501; i <= 506; i++)
-      FacultyRoom('ROOM $i', 5, 50, 'Lecture Room'),
-  ];
+  void _subscribeToMyReservations() {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
 
-  // Temporary frontend booking storage.
-  static final List<RoomBooking> _bookings = [];
+    _reservationsSub?.cancel();
+    _reservationsSub =
+        ReservationService.instance.watchMyReservations().listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _myReservations = rows;
+          _isLoadingReservations = false;
+          _reservationsError = null;
+        });
+      },
+      onError: (_) {
+        // Keep existing list if realtime stream reconnects.
+      },
+    );
+  }
+
+  Future<void> _loadRooms() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _isLoadingRooms = true;
+      _roomsError = null;
+    });
+
+    try {
+      final rooms = await RoomService.instance.getRooms();
+      if (!mounted) return;
+      setState(() {
+        _rooms = rooms;
+        _isLoadingRooms = false;
+        if (_selectedRoom == null && rooms.isNotEmpty) {
+          _selectedRoom = rooms.first;
+        }
+      });
+      if (_page == 'schedule' && _selectedRoom != null) {
+        _loadRoomTimeline();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _roomsError = 'Could not load rooms: $e';
+        _isLoadingRooms = false;
+      });
+    }
+  }
+
+  Future<void> _loadRoomTimeline() async {
+    final room = _selectedRoom;
+    if (room == null) return;
+
+    if (!SupabaseConfig.isInitialized) {
+      setState(() {
+        _timeline = buildDayTimeline(const []);
+        _isLoadingTimeline = false;
+        _timelineError = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingTimeline = true;
+      _timelineError = null;
+    });
+
+    try {
+      final timeline = await RoomService.instance.getRoomTimeline(
+        room.id,
+        _selectedDate,
+      );
+      if (!mounted) return;
+      setState(() {
+        _timeline = timeline;
+        _isLoadingTimeline = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _timelineError = 'Could not load room schedule: $e';
+        _isLoadingTimeline = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _reservationsSub?.cancel();
     _searchController.dispose();
     _participantsController.dispose();
+    _customPurposeController.dispose();
     super.dispose();
   }
 
-  String _floorName(int floor) {
-    const names = [
-      '', '1st Floor', '2nd Floor',
-      '3rd Floor', '4th Floor', '5th Floor',
-    ];
-
-    return names[floor];
-  }
-
-  String _time(int minutes) {
-    final hour = minutes ~/ 60;
-    final minute = minutes % 60;
-    final period = hour >= 12 ? 'PM' : 'AM';
-    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
-
-    return '$displayHour:'
-        '${minute.toString().padLeft(2, '0')} $period';
-  }
+  String _time(int minutes) => formatMinuteOfDay(minutes);
 
   String _dateText(DateTime date) {
+    return '${_days[date.weekday - 1]} ${_monthDayText(date)}';
+  }
+
+  String _monthDayText(DateTime date) {
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
 
-    return '${_days[date.weekday - 1]} '
-        '${months[date.month - 1]} ${date.day}';
-  }
-
-  bool _sameDate(DateTime a, DateTime b) {
-    return a.year == b.year &&
-        a.month == b.month &&
-        a.day == b.day;
-  }
-
-  bool _overlaps(
-    int start,
-    int end,
-    int otherStart,
-    int otherEnd,
-  ) {
-    return start < otherEnd && end > otherStart;
-  }
-
-  // Sample fixed classes from the Figma.
-  List<RoomSlot> _fixedClasses(
-    FacultyRoom room,
-    DateTime date,
-  ) {
-    if (room.name == 'ROOM 401' &&
-        _sameDate(date, DateTime(2026, 12, 7))) {
-      return const [
-        RoomSlot(
-          480, 570,
-          subject: 'IT 331 - Application Development',
-          details: 'IT 3-A · Prof. Santos',
-        ),
-        RoomSlot(
-          570, 600,
-          subject: 'IT 321 - Human-computer Interaction',
-          details: 'IT 3-B · Prof. Santos',
-        ),
-        RoomSlot(
-          600, 690,
-          subject: 'GEd - The Contemporary World',
-          details: 'IT 1-B · Prof. Reyes',
-        ),
-        RoomSlot(
-          900, 990,
-          subject: 'GEd - The Contemporary World',
-          details: 'CS 2-A · Prof. Lim',
-        ),
-      ];
-    }
-
-    return [];
-  }
-
-  // Combine fixed classes and confirmed demo bookings.
-  List<RoomSlot> _roomSlots(
-    FacultyRoom room,
-    DateTime date,
-  ) {
-    final occupied = [
-      ..._fixedClasses(room, date),
-
-      for (final booking in _bookings)
-        if (booking.room.name == room.name &&
-            _sameDate(booking.date, date))
-          RoomSlot(
-            booking.start,
-            booking.end,
-            subject: booking.purpose,
-            details: '${booking.block} · Booked',
-          ),
-    ];
-
-    final boundaries = <int>{
-      420, 480, 570, 600, 690,
-      780, 900, 990, 1080,
-    };
-
-    for (final slot in occupied) {
-      boundaries.add(slot.start);
-      boundaries.add(slot.end);
-    }
-
-    final times = boundaries.toList()..sort();
-    final result = <RoomSlot>[];
-
-    for (int i = 0; i < times.length - 1; i++) {
-      final start = times[i];
-      final end = times[i + 1];
-
-      RoomSlot? match;
-
-      for (final slot in occupied) {
-        if (_overlaps(start, end, slot.start, slot.end)) {
-          match = slot;
-          break;
-        }
-      }
-
-      result.add(
-        RoomSlot(
-          start,
-          end,
-          subject: match?.subject,
-          details: match?.details,
-        ),
-      );
-    }
-
-    return result;
+    return '${months[date.month - 1]} ${date.day}';
   }
 
   TextStyle _style(
@@ -351,14 +313,15 @@ void initState() {
 
   Widget _button(
     String text,
-    VoidCallback onTap, {
+    VoidCallback? onTap, {
     bool outlined = false,
+    bool loading = false,
   }) {
     return SizedBox(
       width: double.infinity,
       height: 44,
       child: ElevatedButton(
-        onPressed: onTap,
+        onPressed: loading ? null : onTap,
         style: ElevatedButton.styleFrom(
           backgroundColor:
               outlined ? Colors.white : darkBlue,
@@ -372,13 +335,22 @@ void initState() {
             borderRadius: BorderRadius.circular(24),
           ),
         ),
-        child: Text(
-          text,
-          style: GoogleFonts.poppins(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        child: loading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                text,
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
       ),
     );
   }
@@ -417,11 +389,35 @@ void initState() {
     );
   }
 
+  Color _statusBg(String status) {
+    switch (status) {
+      case 'approved':
+        return const Color(0xFFDFF3EA);
+      case 'rejected':
+        return const Color(0xFFFCE7E5);
+      default:
+        return const Color(0xFFFFEEC6);
+    }
+  }
+
+  Color _statusFg(String status) {
+    switch (status) {
+      case 'approved':
+        return const Color(0xFF1B684D);
+      case 'rejected':
+        return const Color(0xFFA13232);
+      default:
+        return const Color(0xFF805A13);
+    }
+  }
+
   Widget _card({
     required String title,
     required String subtitle,
     required VoidCallback onTap,
     String? status,
+    Color? statusBg,
+    Color? statusFg,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -476,12 +472,16 @@ void initState() {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: lightGreen,
+                      color: statusBg ?? lightGreen,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       status,
-                      style: _style(10, color: green),
+                      style: _style(
+                        10,
+                        color: statusFg ?? green,
+                        weight: FontWeight.w600,
+                      ),
                     ),
                   ),
 
@@ -500,7 +500,7 @@ void initState() {
     );
   }
 
-  // ROOM AVAILABILITY PAGE
+  // ROOM AVAILABILITY PAGE (RoomHub)
   Widget _roomsPage() {
     final query = _search.toUpperCase().trim();
 
@@ -509,8 +509,9 @@ void initState() {
           room.floor == _selectedFloor;
 
       final searchMatches = query.isEmpty ||
-          room.name.toUpperCase().contains(query) ||
-          room.displayName.toUpperCase().contains(query);
+          room.code.toUpperCase().contains(query) ||
+          room.roomType.toUpperCase().contains(query) ||
+          room.equipment.any((item) => item.toUpperCase().contains(query));
 
       return floorMatches && searchMatches;
     }).toList();
@@ -523,13 +524,13 @@ void initState() {
         const SizedBox(height: 10),
 
         Text(
-          'All rooms. Tap a room to see its full schedule.',
+          'All CICS rooms & equipment. Tap a room to check its schedule.',
           style: _style(12),
         ),
 
         const SizedBox(height: 18),
 
-        Text('Search room', style: _style(11)),
+        Text('Search room or equipment', style: _style(11)),
 
         const SizedBox(height: 5),
 
@@ -587,9 +588,36 @@ void initState() {
           ),
         ),
 
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
 
-        if (visibleRooms.isEmpty)
+        if (_isLoadingRooms)
+          const Padding(
+            padding: EdgeInsets.only(top: 60),
+            child: Center(
+              child: CircularProgressIndicator(color: primary),
+            ),
+          )
+        else if (_roomsError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 40),
+            child: Center(
+              child: Column(
+                children: [
+                  Text(
+                    _roomsError!,
+                    textAlign: TextAlign.center,
+                    style: _style(12, color: const Color(0xFFB42318)),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: 140,
+                    child: _button('Retry', _loadRooms),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (visibleRooms.isEmpty)
           Center(
             child: Text(
               'No matching rooms found.',
@@ -599,77 +627,103 @@ void initState() {
         else
           for (final room in visibleRooms)
             _card(
-              title: room.name,
-              subtitle:
-                  '${_floorName(room.floor)} · '
-                  '${room.capacity} students',
+              title: room.code,
+              subtitle: room.equipment.isEmpty
+                  ? '${room.floorLabel} · ${room.roomType} · ${room.capacity} seats'
+                  : '${room.floorLabel} · ${room.roomType} · ${room.capacity} seats\n${room.equipment.join(' · ')}',
               onTap: () {
                 FocusScope.of(context).unfocus();
 
                 setState(() {
                   _selectedRoom = room;
-                  _selectedDay = 0;
                   _page = 'schedule';
                 });
+                _loadRoomTimeline();
               },
             ),
       ],
     );
   }
 
-  // DATE SELECTOR
+  // CALENDAR DATE SELECTOR (AvailCheck)
   Widget _dateSelector() {
-    return Row(
-      children: [
-        for (int i = 0; i < 7; i++) ...[
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _selectedDay = i;
-                });
-              },
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: _selectedDay == i
-                      ? darkBlue
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: header),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _days[i],
-                      style: _style(
-                        10,
-                        color: _selectedDay == i
-                            ? Colors.white
-                            : darkBlue,
-                        weight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      '${7 + i}',
-                      style: _style(
-                        11,
-                        color: _selectedDay == i
-                            ? Colors.white
-                            : darkBlue,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+    final now = DateTime.now();
+    final firstDay = DateTime(now.year - 1, 1, 1);
+    final lastDay = DateTime(now.year + 1, 12, 31);
+    final clampedFocus = _focusedDate.isBefore(firstDay)
+        ? firstDay
+        : (_focusedDate.isAfter(lastDay) ? lastDay : _focusedDate);
 
-          if (i < 6)
-            const SizedBox(width: 8),
-        ],
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: header, width: 1.3),
+      ),
+      child: TableCalendar(
+        firstDay: firstDay,
+        lastDay: lastDay,
+        focusedDay: clampedFocus,
+        calendarFormat: _calendarFormat,
+        availableCalendarFormats: const {
+          CalendarFormat.week: 'Week',
+          CalendarFormat.month: 'Month',
+        },
+        selectedDayPredicate: (day) => isSameDay(day, _selectedDate),
+        onDaySelected: (selectedDay, focusedDay) {
+          setState(() {
+            _selectedDate = DateTime(
+              selectedDay.year,
+              selectedDay.month,
+              selectedDay.day,
+            );
+            _focusedDate = focusedDay;
+          });
+          _loadRoomTimeline();
+        },
+        onFormatChanged: (format) {
+          setState(() {
+            _calendarFormat = format;
+          });
+        },
+        onPageChanged: (focusedDay) {
+          _focusedDate = focusedDay;
+        },
+        headerStyle: HeaderStyle(
+          titleCentered: true,
+          formatButtonVisible: true,
+          formatButtonShowsNext: false,
+          titleTextStyle: _style(13, weight: FontWeight.w700),
+          formatButtonTextStyle: _style(11, color: darkBlue, weight: FontWeight.w600),
+          formatButtonDecoration: BoxDecoration(
+            border: Border.all(color: header),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          leftChevronIcon: const Icon(Icons.chevron_left, color: darkBlue),
+          rightChevronIcon: const Icon(Icons.chevron_right, color: darkBlue),
+        ),
+        daysOfWeekStyle: DaysOfWeekStyle(
+          weekdayStyle: _style(10, weight: FontWeight.w600),
+          weekendStyle: _style(10, color: primary, weight: FontWeight.w600),
+        ),
+        calendarStyle: CalendarStyle(
+          defaultTextStyle: _style(12),
+          weekendTextStyle: _style(12, color: primary),
+          outsideTextStyle: _style(12, color: Colors.grey),
+          todayDecoration: BoxDecoration(
+            color: const Color(0xFFD9EAF1),
+            shape: BoxShape.circle,
+            border: Border.all(color: header),
+          ),
+          todayTextStyle: _style(12, weight: FontWeight.w700),
+          selectedDecoration: const BoxDecoration(
+            color: darkBlue,
+            shape: BoxShape.circle,
+          ),
+          selectedTextStyle: _style(12, color: Colors.white, weight: FontWeight.w700),
+        ),
+      ),
     );
   }
 
@@ -694,9 +748,12 @@ void initState() {
 
   // ROOM TIME SLOT
   Widget _slotCard(
-    RoomSlot slot,
+    DayTimeSlot slot,
     DateTime date,
   ) {
+    final occupied = slot.occupied;
+    final isClass = occupied?.source == 'class_schedule';
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Row(
@@ -705,7 +762,7 @@ void initState() {
           SizedBox(
             width: 69,
             child: Text(
-              '${_time(slot.start)}–\n${_time(slot.end)}',
+              '${_time(slot.startMinute)}–\n${_time(slot.endMinute)}',
               style: _style(
                 10,
                 weight: FontWeight.w600,
@@ -714,7 +771,7 @@ void initState() {
           ),
 
           Expanded(
-            child: slot.available
+            child: slot.isAvailable
                 ? GestureDetector(
                     onTap: () {
                       _showAvailableSlot(slot, date);
@@ -765,28 +822,57 @@ void initState() {
                 : Container(
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: isClass
+                          ? Colors.white
+                          : const Color(0xFFF3F9FC),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: header,
+                        color: isClass ? header : primary,
                         width: 1.5,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          slot.subject!,
-                          style: _style(
-                            12,
-                            weight: FontWeight.w700,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                occupied!.label,
+                                style: _style(
+                                  12,
+                                  weight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                occupied.details,
+                                style: _style(10, color: primary),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          slot.details ?? '',
-                          style: _style(10, color: primary),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isClass
+                                ? const Color(0xFFD9EAF1)
+                                : const Color(0xFFFFF3CD),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            isClass ? 'Class' : 'Approved',
+                            style: _style(
+                              9,
+                              color: isClass ? darkBlue : const Color(0xFF7A5A00),
+                              weight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -797,16 +883,26 @@ void initState() {
     );
   }
 
-  // ROOM SCHEDULE PAGE
+  // ROOM SCHEDULE PAGE (AvailCheck)
   Widget _schedulePage() {
-    final room = _selectedRoom!;
-    final date = DateTime(2026, 12, 7 + _selectedDay);
+    final room = _selectedRoom;
+    if (room == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 60),
+        child: Center(
+          child: _isLoadingRooms
+              ? const CircularProgressIndicator(color: primary)
+              : Text('No room selected.', style: _style(13)),
+        ),
+      );
+    }
+    final date = _selectedDate;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _title(
-          room.displayName,
+          room.code,
           'Room Schedule',
           size: 39,
         ),
@@ -814,10 +910,33 @@ void initState() {
         const SizedBox(height: 12),
 
         Text(
-          '${room.type} · ${_floorName(room.floor)} · '
-          '${room.capacity} students',
-          style: _style(11),
+          '${room.roomType} · ${room.floorLabel} · '
+          '${room.capacity} seats',
+          style: _style(11, weight: FontWeight.w600),
         ),
+
+        if (room.equipment.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final item in room.equipment)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: header),
+                  ),
+                  child: Text(item, style: _style(10)),
+                ),
+            ],
+          ),
+        ],
 
         const SizedBox(height: 16),
 
@@ -826,8 +945,8 @@ void initState() {
         const SizedBox(height: 18),
 
         Text(
-          '${_fullDays[_selectedDay].toUpperCase()}, '
-          'DEC ${7 + _selectedDay}',
+          '${_fullDays[date.weekday - 1].toUpperCase()}, '
+          '${_monthDayText(date).toUpperCase()}',
           style: _style(
             14,
             weight: FontWeight.w700,
@@ -836,14 +955,20 @@ void initState() {
 
         const SizedBox(height: 8),
 
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
             _legend(
               'Fixed class',
               const Color(0xFFD9EAF1),
               header,
             ),
-            const SizedBox(width: 10),
+            _legend(
+              'Approved',
+              const Color(0xFFFFF3CD),
+              primary,
+            ),
             _legend(
               'Available',
               lightGreen,
@@ -854,8 +979,36 @@ void initState() {
 
         const SizedBox(height: 12),
 
-        for (final slot in _roomSlots(room, date))
-          _slotCard(slot, date),
+        if (_isLoadingTimeline)
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: Center(
+              child: CircularProgressIndicator(color: primary),
+            ),
+          )
+        else if (_timelineError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: Center(
+              child: Column(
+                children: [
+                  Text(
+                    _timelineError!,
+                    textAlign: TextAlign.center,
+                    style: _style(12, color: const Color(0xFFB42318)),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: 140,
+                    child: _button('Retry', _loadRoomTimeline),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final slot in _timeline)
+            _slotCard(slot, date),
       ],
     );
   }
@@ -940,23 +1093,22 @@ void initState() {
 
   // AVAILABLE SLOT POP-UP
   void _showAvailableSlot(
-    RoomSlot slot,
+    DayTimeSlot slot,
     DateTime date,
   ) {
     _showPopup(
       title: 'Available',
-      subtitle: _selectedRoom!.displayName,
+      subtitle: _selectedRoom!.code,
       message:
           '${_dateText(date)}, '
-          '${_time(slot.start)}–${_time(slot.end)}\n'
-          'No class and no reported issue. Urgent bookings '
-          'of free rooms are confirmed right away.',
+          '${_time(slot.startMinute)}–${_time(slot.endMinute)}\n'
+          'No scheduled class or approved reservation in this slot.',
       actionText: 'Book this slot',
       onAction: () {
         setState(() {
           _bookingDate = date;
-          _start = slot.start;
-          _end = slot.end;
+          _start = slot.startMinute;
+          _end = slot.endMinute;
           _selectedBlock = 'CS 3103';
           _purpose = 'Make-up class';
 
@@ -1009,11 +1161,15 @@ void initState() {
   }
 
   Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final initial = _bookingDate.isBefore(today) ? today : _bookingDate;
+
     final date = await showDatePicker(
       context: context,
-      initialDate: _bookingDate,
-      firstDate: DateTime(2026, 12, 7),
-      lastDate: DateTime(2026, 12, 13),
+      initialDate: initial,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
     );
 
     if (date != null && mounted) {
@@ -1072,25 +1228,35 @@ void initState() {
 
   // URGENT BOOKING FORM
   Widget _bookingPage() {
-    final room = _selectedRoom!;
+    final room = _selectedRoom;
+    if (room == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 60),
+        child: Center(
+          child: _isLoadingRooms
+              ? const CircularProgressIndicator(color: primary)
+              : Text('No rooms available.', style: _style(13)),
+        ),
+      );
+    }
 
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _title('Urgent', 'Booking', size: 51),
+          _title('Room', 'Reservation', size: 46),
 
           const SizedBox(height: 25),
 
           _formField(
             'Room',
-            _dropdown<FacultyRoom>(
+            _dropdown<Room>(
               value: room,
               items: _rooms.map((item) {
                 return DropdownMenuItem(
                   value: item,
-                  child: Text(item.displayName),
+                  child: Text(item.code),
                 );
               }).toList(),
               onChanged: (value) {
@@ -1103,31 +1269,38 @@ void initState() {
             ),
           ),
 
-          _formField(
-            'Year and Block Section',
-            _dropdown<String>(
-              value: _selectedBlock,
-              items: [
+          Builder(
+            builder: (context) {
+              final blockOptions = <String>{
                 'CS 3103',
                 'CS 3101',
                 'IT 3201',
                 'IT 3-A',
                 'IT 3-B',
                 'CS 2-A',
-              ].map((block) {
-                return DropdownMenuItem(
-                  value: block,
-                  child: Text(block),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _selectedBlock = value;
-                  });
-                }
-              },
-            ),
+                _selectedBlock,
+              }.toList();
+
+              return _formField(
+                'Year and Block Section',
+                _dropdown<String>(
+                  value: _selectedBlock,
+                  items: blockOptions.map((block) {
+                    return DropdownMenuItem(
+                      value: block,
+                      child: Text(block),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _selectedBlock = value;
+                      });
+                    }
+                  },
+                ),
+              );
+            },
           ),
 
           _formField(
@@ -1173,11 +1346,13 @@ void initState() {
             'Purpose',
             _dropdown<String>(
               value: _purpose,
-              items: [
+              items: const [
                 'Make-up class',
-                'Special class',
+                'Group activity',
+                'Consultation',
                 'Meeting',
-                'Examination',
+                'Special class',
+                'Study session',
                 'Other',
               ].map((purpose) {
                 return DropdownMenuItem(
@@ -1194,6 +1369,25 @@ void initState() {
               },
             ),
           ),
+
+          if (_purpose == 'Other')
+            _formField(
+              'Specify purpose',
+              TextFormField(
+                controller: _customPurposeController,
+                style: _style(12),
+                decoration: _inputDecoration().copyWith(
+                  hintText: 'Enter activity purpose',
+                ),
+                validator: (value) {
+                  if (_purpose == 'Other' &&
+                      (value == null || value.trim().isEmpty)) {
+                    return 'Please specify your purpose.';
+                  }
+                  return null;
+                },
+              ),
+            ),
 
           _formField(
             'Participants',
@@ -1226,8 +1420,9 @@ void initState() {
             child: SizedBox(
               width: 280,
               child: _button(
-                'Check and book',
+                'Check and submit',
                 _checkAndBook,
+                loading: _isSubmittingBooking,
               ),
             ),
           ),
@@ -1236,20 +1431,32 @@ void initState() {
     );
   }
 
-  // BOOKING CONFLICT VALIDATION
-  void _checkAndBook() {
-    if (!_formKey.currentState!.validate()) return;
+  // BOOKING CONFLICT VALIDATION & SUBMISSION (RoomReserve)
+  Future<void> _checkAndBook() async {
+    if (_isSubmittingBooking || !_formKey.currentState!.validate()) return;
 
     FocusScope.of(context).unfocus();
 
     final room = _selectedRoom!;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    if (_bookingDate.isBefore(today)) {
+      _showPopup(
+        title: 'Invalid date',
+        subtitle: room.code,
+        message: 'Please select today or a future date.',
+        error: true,
+      );
+      return;
+    }
 
     if (_end <= _start ||
         _start < 420 ||
         _end > 1080) {
       _showPopup(
         title: 'Invalid time',
-        subtitle: room.displayName,
+        subtitle: room.code,
         message:
             'Select a valid start and end time '
             'between 7:00 AM and 6:00 PM.',
@@ -1258,69 +1465,94 @@ void initState() {
       return;
     }
 
-    // Check against existing fixed classes.
-    for (final slot in _fixedClasses(room, _bookingDate)) {
-      if (_overlaps(
-        _start,
-        _end,
-        slot.start,
-        slot.end,
-      )) {
-        _showConflict(
-          'Occupied ${_time(slot.start)}–'
-          '${_time(slot.end)} by ${slot.subject}. '
-          'Choose another time or room.',
-        );
-        return;
-      }
-    }
-
-    // Prevent duplicate and overlapping bookings.
-    for (final booking in _bookings) {
-      if (booking.room.name == room.name &&
-          _sameDate(booking.date, _bookingDate) &&
-          _overlaps(
-            _start,
-            _end,
-            booking.start,
-            booking.end,
-          )) {
-        _showConflict(
-          'This room already has a booking from '
-          '${_time(booking.start)} to '
-          '${_time(booking.end)}. '
-          'Choose another time or room.',
-        );
-        return;
-      }
-    }
-
-    final booking = RoomBooking(
-      room: room,
-      date: _bookingDate,
-      start: _start,
-      end: _end,
-      block: _selectedBlock,
-      purpose: _purpose,
-      participants: int.parse(
-        _participantsController.text.trim(),
-      ),
-    );
+    final finalPurpose = _purpose == 'Other'
+        ? _customPurposeController.text.trim()
+        : _purpose;
+    final participants = int.parse(_participantsController.text.trim());
 
     setState(() {
-      _bookings.add(booking);
+      _isSubmittingBooking = true;
     });
 
-    _showBookingDetails(
-      booking,
-      successfulBooking: true,
-    );
+    try {
+      final conflicts = await ReservationService.instance.checkConflicts(
+        roomId: room.id,
+        date: _bookingDate,
+        startMinute: _start,
+        endMinute: _end,
+      );
+
+      if (!mounted) return;
+      if (conflicts.isNotEmpty) {
+        final first = conflicts.first;
+        _showConflict(
+          'Occupied ${formatMinuteRange(first.startMinute, first.endMinute)} '
+          'by ${first.label}. Choose another time or room.',
+        );
+        return;
+      }
+
+      final created = await ReservationService.instance.submitReservation(
+        roomId: room.id,
+        date: _bookingDate,
+        startMinute: _start,
+        endMinute: _end,
+        participants: participants,
+        purpose: finalPurpose,
+        block: _selectedBlock,
+      );
+
+      if (!mounted) return;
+      await Future.wait([
+        _loadMyReservations(),
+        _loadRoomTimeline(),
+      ]);
+
+      if (!mounted) return;
+      _showReservationDetails(created, justSubmitted: true);
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      final isConflict = e.message.toLowerCase().contains('conflict') ||
+          e.message.toLowerCase().contains('occupied');
+      if (isConflict) {
+        _showConflict(e.message);
+      } else {
+        _showPopup(
+          title: 'Could not submit',
+          subtitle: room.code,
+          message: e.message,
+          error: true,
+        );
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      _showPopup(
+        title: 'Authentication required',
+        subtitle: room.code,
+        message: e.message,
+        error: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showPopup(
+        title: 'Could not submit',
+        subtitle: room.code,
+        message: '$e',
+        error: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmittingBooking = false;
+        });
+      }
+    }
   }
 
   void _showConflict(String message) {
     _showPopup(
       title: 'Room not available',
-      subtitle: _selectedRoom!.displayName,
+      subtitle: _selectedRoom!.code,
       message: message,
       error: true,
       actionText: 'Choose another room',
@@ -1332,22 +1564,44 @@ void initState() {
     );
   }
 
-  // BOOKING CONFIRMATION AND DETAILS
-  void _showBookingDetails(
-    RoomBooking booking, {
-    bool successfulBooking = false,
+  // RESERVATION DETAILS & CONFIRMATION
+  void _showReservationDetails(
+    Reservation reservation, {
+    bool justSubmitted = false,
   }) {
+    final roomLabel = reservation.roomCode ?? _selectedRoom?.code ?? 'Room';
+    final timeText = formatMinuteRange(
+      reservation.startMinute,
+      reservation.endMinute,
+    );
+
+    final details = StringBuffer()
+      ..writeln('${_dateText(reservation.reservationDate)}, $timeText')
+      ..writeln('Purpose: ${reservation.purpose}')
+      ..writeln('Participants: ${reservation.participants}')
+      ..writeln(
+        justSubmitted
+            ? 'Status: Pending administrator approval.'
+            : 'Status: ${reservation.statusLabel}',
+      );
+
+    if (reservation.block != null && reservation.block!.trim().isNotEmpty) {
+      details.writeln('Block: ${reservation.block}');
+    }
+    if (reservation.deciderName != null &&
+        reservation.deciderName!.trim().isNotEmpty) {
+      details.writeln('Reviewed by: ${reservation.deciderName}');
+    }
+    if (reservation.decisionNote != null &&
+        reservation.decisionNote!.trim().isNotEmpty) {
+      details.writeln('Note: ${reservation.decisionNote}');
+    }
+
     _showPopup(
-      title: 'Room booked',
-      subtitle: booking.room.displayName,
-      message:
-          '${_dateText(booking.date)}, '
-          '${_time(booking.start)}–'
-          '${_time(booking.end)}. '
-          'No conflict or issue found.\n'
-          'Your booking has been recorded (demo).',
-      actionText:
-          successfulBooking ? 'View my bookings' : null,
+      title: justSubmitted ? 'Request submitted' : 'Reservation details',
+      subtitle: roomLabel,
+      message: details.toString().trim(),
+      actionText: justSubmitted ? 'View my bookings' : null,
       onAction: () {
         setState(() {
           _page = 'bookings';
@@ -1356,8 +1610,14 @@ void initState() {
     );
   }
 
-  // MY BOOKINGS PAGE
+  // MY BOOKINGS PAGE (ReserveTrack)
   Widget _bookingsPage() {
+    final filtered = _statusFilter == 'all'
+        ? _myReservations
+        : _myReservations
+            .where((r) => r.status == _statusFilter)
+            .toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1365,18 +1625,70 @@ void initState() {
 
         const SizedBox(height: 22),
 
-        _pill('All', true, () {}),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final filter in const [
+                ('all', 'All'),
+                ('pending', 'Pending'),
+                ('approved', 'Approved'),
+                ('rejected', 'Rejected'),
+              ]) ...[
+                _pill(
+                  filter.$2,
+                  _statusFilter == filter.$1,
+                  () {
+                    setState(() {
+                      _statusFilter = filter.$1;
+                    });
+                  },
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
 
-        if (_bookings.isEmpty)
+        if (_isLoadingReservations)
+          const Padding(
+            padding: EdgeInsets.only(top: 80),
+            child: Center(
+              child: CircularProgressIndicator(color: primary),
+            ),
+          )
+        else if (_reservationsError != null)
           Padding(
-            padding: const EdgeInsets.only(top: 150),
+            padding: const EdgeInsets.only(top: 50),
             child: Center(
               child: Column(
                 children: [
                   Text(
-                    'No bookings yet',
+                    _reservationsError!,
+                    textAlign: TextAlign.center,
+                    style: _style(12, color: const Color(0xFFB42318)),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: 140,
+                    child: _button('Retry', _loadMyReservations),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 120),
+            child: Center(
+              child: Column(
+                children: [
+                  Text(
+                    _statusFilter == 'all'
+                        ? 'No bookings yet'
+                        : 'No $_statusFilter requests',
                     style: _style(
                       18,
                       weight: FontWeight.w700,
@@ -1384,7 +1696,7 @@ void initState() {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Your room bookings will appear here.',
+                    'Your room reservation requests and history will appear here.',
                     style: _style(12),
                     textAlign: TextAlign.center,
                   ),
@@ -1393,18 +1705,19 @@ void initState() {
             ),
           )
         else
-          for (final booking in _bookings.reversed)
+          for (final reservation in filtered)
             _card(
               title:
-                  '${booking.room.displayName} · '
-                  '${_dateText(booking.date)}',
+                  '${reservation.roomCode ?? 'Room'} · '
+                  '${_dateText(reservation.reservationDate)}',
               subtitle:
-                  '${_time(booking.start)}–'
-                  '${_time(booking.end)} · '
-                  '${booking.purpose}',
-              status: 'Booked',
+                  '${formatMinuteRange(reservation.startMinute, reservation.endMinute)} · '
+                  '${reservation.purpose}',
+              status: reservation.statusLabel,
+              statusBg: _statusBg(reservation.status),
+              statusFg: _statusFg(reservation.status),
               onTap: () {
-                _showBookingDetails(booking);
+                _showReservationDetails(reservation);
               },
             ),
       ],
@@ -1420,14 +1733,24 @@ void initState() {
       return;
     }
 
+    final shouldReloadSchedule = _page == 'booking';
     setState(() {
       if (_page == 'booking') {
-        _selectedDay = _bookingDate.day - 7;
+        _selectedDate = DateTime(
+          _bookingDate.year,
+          _bookingDate.month,
+          _bookingDate.day,
+        );
+        _focusedDate = _selectedDate;
         _page = 'schedule';
       } else {
         _page = 'rooms';
       }
     });
+
+    if (shouldReloadSchedule) {
+      _loadRoomTimeline();
+    }
   }
 
   Widget _currentPage() {

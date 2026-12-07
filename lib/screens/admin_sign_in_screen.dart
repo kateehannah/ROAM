@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import 'admin_home_screen.dart';
 import 'admin_profile_screen.dart';
 import 'forgot_password_screen.dart';
 import 'admin_verify_email_screen.dart';
@@ -25,6 +28,7 @@ class _AdminSignInScreenState
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
   String? _loginError;
 
   @override
@@ -46,7 +50,8 @@ class _AdminSignInScreenState
     );
   }
 
-  void _signIn() {
+  Future<void> _signIn() async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -57,31 +62,66 @@ class _AdminSignInScreenState
       return;
     }
 
-    final email =
-        _emailController.text.trim().toLowerCase();
-
+    final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text;
 
-    if (email != AdminAccount.loginEmail.toLowerCase() ||
-    password != AdminAccount.password) {
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final profile = await AuthService.instance.signInWithRole(
+        email: email,
+        password: password,
+        expectedRole: 'admin',
+      );
+
+      if (!mounted) return;
+      AdminAccount.syncFromProfile(profile);
+      AdminAccount.lastSignIn =
+          'Today, ${TimeOfDay.now().format(context)}';
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AdminHomeScreen(),
+        ),
+        (route) => false,
+      );
+    } on RoleMismatchException catch (e) {
+      if (!mounted) return;
       setState(() {
         _loginError =
-            'Incorrect email or password.';
+            'This account is registered as ${e.actualRole}. '
+            'Administrator access is required.';
       });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      if (e.message.toLowerCase().contains('not confirmed')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AdminVerifyEmailScreen(email: email),
+          ),
+        );
+        return;
+      }
 
-      return;
+      setState(() {
+        _loginError = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loginError = 'Sign in failed: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
-AdminAccount.lastSignIn =
-    'Today, ${TimeOfDay.now().format(context)}';
-    Navigator.push(
-  context,
-  MaterialPageRoute(
-    builder: (context) =>
-        AdminVerifyEmailScreen(
-      email: AdminAccount.email,
-    ),
-  ),
-);
   }
 
   void _forgotPassword() {
@@ -349,7 +389,7 @@ AdminAccount.lastSignIn =
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton(
-                    onPressed: _signIn,
+                    onPressed: _isSubmitting ? null : _signIn,
                     style:
                         ElevatedButton.styleFrom(
                       backgroundColor: darkBlue,
@@ -364,14 +404,23 @@ AdminAccount.lastSignIn =
                         ),
                       ),
                     ),
-                    child: Text(
-                      'Sign in',
-                      style: _style(
-                        16,
-                        color: Colors.white,
-                        weight: FontWeight.w600,
-                      ),
-                    ),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Sign in',
+                            style: _style(
+                              16,
+                              color: Colors.white,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
                   ),
                 ),
               ],

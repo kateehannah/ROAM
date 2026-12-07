@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/auth_service.dart';
 import 'admin_home_screen.dart';
+import 'admin_profile_screen.dart';
 
 class AdminVerifyEmailScreen extends StatefulWidget {
   final String email;
@@ -26,8 +29,6 @@ class _AdminVerifyEmailScreenState
   static const muted = Color(0xFF57788A);
   static const border = Color(0xFF81A9BE);
 
-  static const demoCode = '482017';
-
   final controllers = List.generate(
     6,
     (_) => TextEditingController(),
@@ -43,6 +44,7 @@ class _AdminVerifyEmailScreenState
   int _remainingSeconds = 300;
 
   String? _error;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -116,7 +118,8 @@ class _AdminVerifyEmailScreenState
   }
 
   // VERIFY CODE
-  void _verifyCode() {
+  Future<void> _verifyCode() async {
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
 
     final code = controllers
@@ -140,50 +143,107 @@ class _AdminVerifyEmailScreenState
       return;
     }
 
-    if (code != demoCode) {
+    setState(() {
+      _error = null;
+      _isLoading = true;
+    });
+
+    try {
+      await AuthService.instance.verifyEmailOtp(
+        email: widget.email,
+        token: code,
+      );
+
+      final profile =
+          await AuthService.instance.getCurrentProfile(forceRefresh: true);
+      if (!mounted) return;
+
+      if (profile == null || profile.role != 'admin') {
+        await AuthService.instance.signOut();
+        if (!mounted) return;
+        setState(() {
+          _error = 'Administrator access is required for this portal.';
+        });
+        return;
+      }
+
+      AdminAccount.syncFromProfile(profile);
+      _timer?.cancel();
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AdminHomeScreen(),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error =
-            'Incorrect verification code. Try again.';
+        _error = e.message;
       });
-
-      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Verification failed: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
-
-    _timer?.cancel();
-
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const AdminHomeScreen(),
-      ),
-      (route) => false,
-    );
   }
 
   // RESEND VERIFICATION CODE
-  void _resendCode() {
-    for (final controller in controllers) {
-      controller.clear();
-    }
+  Future<void> _resendCode() async {
+    if (_isLoading) return;
 
     setState(() {
-      _remainingSeconds = 300;
+      _isLoading = true;
       _error = null;
     });
 
-    _startTimer();
+    try {
+      await AuthService.instance.resendSignupOtp(widget.email);
+      if (!mounted) return;
 
-    focusNodes.first.requestFocus();
+      for (final controller in controllers) {
+        controller.clear();
+      }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Verification code reset. (Demo only)',
+      setState(() {
+        _remainingSeconds = 300;
+      });
+
+      _startTimer();
+
+      focusNodes.first.requestFocus();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Verification code resent.'),
+          backgroundColor: primary,
         ),
-        backgroundColor: primary,
-      ),
-    );
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not resend code: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   // SIX OTP INPUT BOXES
@@ -386,7 +446,7 @@ class _AdminVerifyEmailScreenState
               ),
               const Spacer(),
               TextButton(
-                onPressed: _resendCode,
+                onPressed: _isLoading ? null : _resendCode,
                 child: Text(
                   'Resend code',
                   style: _style(
@@ -404,7 +464,7 @@ class _AdminVerifyEmailScreenState
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
-              onPressed: _verifyCode,
+              onPressed: _isLoading ? null : _verifyCode,
               style: ElevatedButton.styleFrom(
                 backgroundColor: dark,
                 foregroundColor: Colors.white,
@@ -414,14 +474,23 @@ class _AdminVerifyEmailScreenState
                       BorderRadius.circular(10),
                 ),
               ),
-              child: Text(
-                'Verify code',
-                style: _style(
-                  16,
-                  color: Colors.white,
-                  weight: FontWeight.w600,
-                ),
-              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      'Verify code',
+                      style: _style(
+                        16,
+                        color: Colors.white,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
             ),
           ),
 

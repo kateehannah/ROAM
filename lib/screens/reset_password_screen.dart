@@ -1,14 +1,19 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   final String role;
+  final String? email;
 
-const ResetPasswordScreen({
-  super.key,
-  this.role = 'Student',
-});
+  const ResetPasswordScreen({
+    super.key,
+    this.role = 'Student',
+    this.email,
+  });
 
   @override
   State<ResetPasswordScreen> createState() =>
@@ -18,8 +23,11 @@ const ResetPasswordScreen({
 class _ResetPasswordScreenState
     extends State<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _codeController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _isSubmitting = false;
 
   static const primaryColor = Color(0xFF2B6D86);
   static const darkBlue = Color(0xFF17485F);
@@ -35,7 +43,17 @@ class _ResetPasswordScreenState
       RegExp(r'[A-Z]').hasMatch(_passwordController.text);
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.email != null) {
+      _emailController.text = widget.email!;
+    }
+  }
+
+  @override
   void dispose() {
+    _emailController.dispose();
+    _codeController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -108,28 +126,62 @@ class _ResetPasswordScreenState
   }
 
   // RESET PASSWORD FUNCTION
-  void _resetPassword() {
-  if (!_formKey.currentState!.validate()) {
-    return;
+  Future<void> _resetPassword() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) {
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    final email = (widget.email ?? _emailController.text).trim().toLowerCase();
+
+    try {
+      await AuthService.instance.completePasswordReset(
+        email: email,
+        token: _codeController.text.trim(),
+        newPassword: _passwordController.text,
+      );
+
+      if (!mounted) return;
+
+      // Return to the existing Sign In screen.
+      Navigator.pop(context);
+      Navigator.pop(context);
+
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Password reset successful! You can now sign in.'),
+          backgroundColor: primaryColor,
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Password reset failed: $e'),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
-
-  FocusScope.of(context).unfocus();
-
-  final messenger = ScaffoldMessenger.of(context);
-
-  // Return to the existing Sign In screen.
-  Navigator.pop(context);
-  Navigator.pop(context);
-
-  messenger.showSnackBar(
-    const SnackBar(
-      content: Text(
-        'Password reset successful! (Demo only)',
-      ),
-      backgroundColor: primaryColor,
-    ),
-  );
-}
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +280,69 @@ class _ResetPasswordScreenState
                             ),
 
                             const SizedBox(height: 18),
+
+                            if (widget.email == null) ...[
+                              Text(
+                                'Institutional email',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  color: darkBlue,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TextFormField(
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  color: darkBlue,
+                                ),
+                                decoration: _decoration('Enter institutional email'),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return 'Please enter your email';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+
+                            // RECOVERY CODE LABEL
+                            Text(
+                              '6-digit recovery code',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                color: darkBlue,
+                              ),
+                            ),
+
+                            const SizedBox(height: 6),
+
+                            // RECOVERY CODE FIELD
+                            TextFormField(
+                              controller: _codeController,
+                              keyboardType: TextInputType.number,
+                              maxLength: 6,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                color: darkBlue,
+                              ),
+                              decoration: _decoration(
+                                'Enter 6-digit code from email',
+                              ).copyWith(counterText: ''),
+                              validator: (value) {
+                                if (value == null || value.trim().length != 6) {
+                                  return 'Enter the 6-digit recovery code';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: 20),
 
                             // NEW PASSWORD LABEL
                             Text(
@@ -368,7 +483,7 @@ class _ResetPasswordScreenState
                                 width: 305,
                                 height: 45,
                                 child: ElevatedButton(
-                                  onPressed: _resetPassword,
+                                  onPressed: _isSubmitting ? null : _resetPassword,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: primaryColor,
                                     foregroundColor: Colors.white,
@@ -378,13 +493,22 @@ class _ResetPasswordScreenState
                                           BorderRadius.circular(30),
                                     ),
                                   ),
-                                  child: Text(
-                                    'Reset password',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                  child: _isSubmitting
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(
+                                          'Reset password',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),

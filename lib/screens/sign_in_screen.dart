@@ -1,10 +1,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
 import 'faculty_home_screen.dart';
+import 'verify_account_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   final String role;
@@ -24,6 +27,8 @@ class _SignInScreenState extends State<SignInScreen> {
   final _passwordController = TextEditingController();
 
   bool _hasLoginError = false;
+  bool _isSubmitting = false;
+  String? _errorText;
   int _remainingAttempts = 3;
 
   static const primaryColor = Color(0xFF2B6D86);
@@ -100,6 +105,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_hasLoginError && _remainingAttempts > 0) {
       setState(() {
         _hasLoginError = false;
+        _errorText = null;
       });
     }
   }
@@ -214,8 +220,8 @@ void _showDifferentRoleDialog(String accountRole) {
 }
 
   
-void _signIn() {
-  if (!_formKey.currentState!.validate()) {
+Future<void> _signIn() async {
+  if (!_formKey.currentState!.validate() || _isSubmitting) {
     return;
   }
 
@@ -223,60 +229,87 @@ void _signIn() {
 
   if (_remainingAttempts == 0) return;
 
-  // Demo accounts for frontend testing only.
-  const studentEmail = 'student@example.com';
-  const facultyEmail = 'faculty@example.com';
-  const demoPassword = 'Test1234';
-
   final email = _emailController.text.trim().toLowerCase();
   final password = _passwordController.text;
-
-  String? accountRole;
-
-  if (email == studentEmail && password == demoPassword) {
-    accountRole = 'Student';
-  } else if (
-    email == facultyEmail && password == demoPassword
-  ) {
-    accountRole = 'Faculty';
-  }
-
-  // INCORRECT CREDENTIALS
-  if (accountRole == null) {
-    setState(() {
-      _hasLoginError = true;
-      _remainingAttempts--;
-    });
-    return;
-  }
-
-  // CHECK SELECTED ROLE
   final selectedRole =
       widget.role == 'Student' ? 'Student' : 'Faculty';
 
-  if (accountRole != selectedRole) {
-    setState(() {
-      _hasLoginError = false;
-    });
-
-    _showDifferentRoleDialog(accountRole);
-    return;
-  }
-
-  // SUCCESSFUL DEMO SIGN IN
   setState(() {
+    _isSubmitting = true;
     _hasLoginError = false;
-    _remainingAttempts = 3;
+    _errorText = null;
   });
 
-  Navigator.pushReplacement(
-  context,
-  MaterialPageRoute(
-    builder: (context) => accountRole == 'Faculty'
-        ? const FacultyHomeScreen()
-        : const HomeScreen(),
-  ),
-);
+  try {
+    final profile = await AuthService.instance.signInWithRole(
+      email: email,
+      password: password,
+      expectedRole: selectedRole,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _hasLoginError = false;
+      _errorText = null;
+      _remainingAttempts = 3;
+    });
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (context) => profile.role == 'faculty'
+            ? const FacultyHomeScreen()
+            : const HomeScreen(),
+      ),
+      (route) => false,
+    );
+  } on RoleMismatchException catch (e) {
+    if (!mounted) return;
+    setState(() {
+      _hasLoginError = false;
+      _errorText = null;
+    });
+    _showDifferentRoleDialog(e.actualRole);
+  } on AuthException catch (e) {
+    if (!mounted) return;
+    if (e.message.toLowerCase().contains('not confirmed')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please verify your email first.'),
+          backgroundColor: primaryColor,
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VerifyAccountScreen(
+            email: email,
+            startCooldown: false,
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _hasLoginError = true;
+      _remainingAttempts--;
+      _errorText = e.message;
+    });
+  } catch (e) {
+    if (!mounted) return;
+    setState(() {
+      _hasLoginError = true;
+      _remainingAttempts--;
+      _errorText = 'Sign in failed: $e';
+    });
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSubmitting = false;
+      });
+    }
+  }
 }
 
 
@@ -293,8 +326,10 @@ void _signIn() {
       ),
       child: Text(
         _remainingAttempts > 0
-            ? 'Incorrect email or password. '
-                '$_remainingAttempts attempts remaining.'
+            ? (_errorText != null
+                ? '$_errorText $_remainingAttempts attempts remaining.'
+                : 'Incorrect email or password. '
+                    '$_remainingAttempts attempts remaining.')
             : 'No attempts remaining. Please reset your password.',
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
@@ -523,7 +558,7 @@ void _signIn() {
                                 height: 45,
                                 child: ElevatedButton(
                                   onPressed:
-                                      _remainingAttempts > 0
+                                      _remainingAttempts > 0 && !_isSubmitting
                                           ? _signIn
                                           : null,
                                   style: ElevatedButton.styleFrom(
@@ -535,13 +570,22 @@ void _signIn() {
                                           BorderRadius.circular(30),
                                     ),
                                   ),
-                                  child: Text(
-                                    'Sign in',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                  child: _isSubmitting
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(
+                                          'Sign in',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),

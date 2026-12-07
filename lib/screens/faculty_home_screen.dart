@@ -1,6 +1,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../models/class_session.dart';
+import '../services/auth_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'floor_map_screen.dart';
 import 'faculty_schedule_screen.dart';
 import 'faculty_examination_screen.dart';
@@ -23,34 +27,93 @@ class _FacultyHomeScreenState
 
   final ScrollController _classScrollController =
       ScrollController();
+  String _displayName = 'Faculty';
+  List<Map<String, String>> _classes = [];
+  bool _isLoadingClasses = false;
+
+  static const _dayNames = [
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final cached = AuthService.instance.cachedProfile;
+    if (cached != null && cached.fullName.trim().isNotEmpty) {
+      _displayName = cached.fullName.trim();
+    }
+    _loadProfileAndClasses();
+  }
+
+  Future<void> _loadProfileAndClasses() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
+
+    try {
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted) return;
+      if (profile != null && profile.fullName.trim().isNotEmpty) {
+        setState(() {
+          _displayName = profile.fullName.trim();
+        });
+      }
+    } catch (_) {
+      // Keep cached/default display name if profile fetch fails.
+    }
+
+    await _loadClasses();
+  }
+
+  Future<void> _loadClasses() async {
+    if (!SupabaseConfig.isInitialized) return;
+
+    setState(() {
+      _isLoadingClasses = true;
+    });
+
+    try {
+      final all = await RoomService.instance.getAllSchedules();
+      if (!mounted) return;
+
+      final needle = _displayName.trim().toLowerCase();
+      final filtered = all.where((session) {
+        final inst = session.instructor.trim().toLowerCase();
+        if (needle.isEmpty || needle == 'faculty') return true;
+        return inst == needle ||
+            inst.contains(needle) ||
+            needle.contains(inst);
+      }).toList();
+
+      final todayIndex = DateTime.now().weekday - 1;
+      setState(() {
+        _classes = [
+          for (final session in filtered)
+            {
+              'subject': session.subject,
+              'time': session.dayOfWeek == todayIndex
+                  ? formatMinuteRange(session.startMinute, session.endMinute)
+                  : '${_dayNames[session.dayOfWeek]} · ${formatMinuteRange(session.startMinute, session.endMinute)}',
+              'room': session.roomCode ?? 'TBA',
+              'block': session.block,
+            },
+        ];
+        _isLoadingClasses = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingClasses = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
     _classScrollController.dispose();
     super.dispose();
   }
-
-  // SAMPLE FACULTY CLASSES
-  final List<Map<String, String>> _classes = [
-    {
-      'subject': 'IT 331 - Application Development',
-      'time': '8:00–9:30 AM',
-      'room': 'CICS 401',
-      'block': 'CS 3103',
-    },
-    {
-      'subject': 'IT 331 - Application Development',
-      'time': '9:30–10:00 AM',
-      'room': 'CICS 401',
-      'block': 'CS 3101',
-    },
-    {
-      'subject': 'IT 321 - Human-computer Interaction',
-      'time': '9:30–10:00 AM',
-      'room': 'CICS 401',
-      'block': 'IT 3201',
-    },
-  ];
 
   // TEMPORARY MESSAGE
   void _showMessage(String message) {
@@ -276,7 +339,7 @@ void _openRooms() {
         onTap: onTap,
         child: Container(
           height: 120,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment:
                 CrossAxisAlignment.start,
@@ -292,16 +355,18 @@ void _openRooms() {
 
               const SizedBox(height: 5),
 
-              Text(
-                description,
-                style: GoogleFonts.poppins(
-                  fontSize: 10,
-                  color: Colors.white,
-                  height: 1.5,
+              Expanded(
+                child: Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10,
+                    color: Colors.white,
+                    height: 1.4,
+                  ),
                 ),
               ),
-
-              const Spacer(),
 
               const Align(
                 alignment: Alignment.centerRight,
@@ -372,7 +437,7 @@ void _openRooms() {
                   child: InkWell(
                     borderRadius:
                         BorderRadius.circular(30),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
 
                       if (item == 'Floor Map') {
@@ -384,13 +449,15 @@ void _openRooms() {
 } else if (item == 'Rooms') {
   _openRooms();
 } else if (item == 'Profile') {
-  Navigator.push(
+  await Navigator.push(
     this.context,
     MaterialPageRoute(
       builder: (context) =>
           const FacultyProfileScreen(),
     ),
   );
+  if (!mounted) return;
+  _loadProfileAndClasses();
 } else if (item != 'Home') {
                         _showMessage('$item selected');
                       }
@@ -507,13 +574,17 @@ void _openRooms() {
                         ),
                       ),
 
-                      Text(
-                        'Mr. Manalo!',
-                        style: GoogleFonts.poppins(
-                          fontSize: 50,
-                          fontWeight: FontWeight.w800,
-                          color: darkBlue,
-                          height: 1.1,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '$_displayName!',
+                          style: GoogleFonts.poppins(
+                            fontSize: 50,
+                            fontWeight: FontWeight.w800,
+                            color: darkBlue,
+                            height: 1.1,
+                          ),
                         ),
                       ),
 
@@ -557,25 +628,39 @@ void _openRooms() {
                             width: 1.5,
                           ),
                         ),
-                        child: Scrollbar(
-                          controller:
-                              _classScrollController,
-                          thumbVisibility: true,
-                          child: ListView.builder(
-                            controller:
-                                _classScrollController,
-                            padding:
-                                const EdgeInsets.only(
-                              right: 8,
-                            ),
-                            itemCount: _classes.length,
-                            itemBuilder: (context, index) {
-                              return _classCard(
-                                _classes[index],
-                              );
-                            },
-                          ),
-                        ),
+                        child: _isLoadingClasses
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                ),
+                              )
+                            : _classes.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      'No scheduled classes found.',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : Scrollbar(
+                                    controller: _classScrollController,
+                                    thumbVisibility: true,
+                                    child: ListView.builder(
+                                      controller: _classScrollController,
+                                      padding: const EdgeInsets.only(
+                                        right: 8,
+                                      ),
+                                      itemCount: _classes.length,
+                                      itemBuilder: (context, index) {
+                                        return _classCard(
+                                          _classes[index],
+                                        );
+                                      },
+                                    ),
+                                  ),
                       ),
 
                       const SizedBox(height: 20),

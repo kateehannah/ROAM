@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dotted_border/dotted_border.dart';
+import '../models/class_session.dart';
+import '../services/auth_service.dart';
+import '../services/room_service.dart';
+import '../services/supabase_config.dart';
 import 'help_support_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -46,18 +50,86 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   static const Color red = Color(0xFFB42318);
 
   bool _isWeekView = true;
-int _selectedDay = 0;
+  int _selectedDay = 0;
 
-late bool _hasValidBlock;
-late String _currentBlock;
+  late bool _hasValidBlock;
+  late String _currentBlock;
+  bool _isLoading = false;
+  String? _loadError;
 
-@override
-void initState() {
-  super.initState();
+  final Map<String, List<ScheduleClass>> _schedule = {
+    'Monday': [],
+    'Tuesday': [],
+    'Wednesday': [],
+    'Thursday': [],
+    'Friday': [],
+    'Saturday': [],
+    'Sunday': [],
+  };
 
-  _hasValidBlock = widget.hasValidBlock;
-  _currentBlock = widget.block;
-}
+  @override
+  void initState() {
+    super.initState();
+
+    _hasValidBlock = widget.hasValidBlock;
+    _currentBlock = widget.block;
+    _loadSchedule();
+  }
+
+  Future<void> _loadSchedule() async {
+    if (!SupabaseConfig.isInitialized || !_hasValidBlock) return;
+
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final rows = await RoomService.instance.getSchedulesForBlock(_currentBlock);
+      if (!mounted) return;
+
+      final grouped = <String, List<ScheduleClass>>{
+        for (final day in _days) day: [],
+      };
+
+      for (final session in rows) {
+        if (session.dayOfWeek < 0 || session.dayOfWeek >= _days.length) continue;
+        final parts = _splitSubject(session.subject);
+        grouped[_days[session.dayOfWeek]]!.add(
+          ScheduleClass(
+            code: parts.$1,
+            subject: parts.$2,
+            time: formatMinuteRange(session.startMinute, session.endMinute),
+            room: session.roomCode ?? 'TBA',
+          ),
+        );
+      }
+
+      setState(() {
+        for (final day in _days) {
+          _schedule[day] = grouped[day]!;
+        }
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Could not load class schedule: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  (String, String) _splitSubject(String raw) {
+    final sepIndex = raw.contains(' – ')
+        ? raw.indexOf(' – ')
+        : raw.indexOf(' - ');
+    if (sepIndex <= 0) return (raw, raw);
+    return (
+      raw.substring(0, sepIndex).trim(),
+      raw.substring(sepIndex + 3).trim(),
+    );
+  }
 
   final List<String> _days = [
     'Monday',
@@ -78,51 +150,6 @@ void initState() {
     'Sat',
     'Sun',
   ];
-
-  // SAMPLE CLASS SCHEDULE
-  final Map<String, List<ScheduleClass>> _schedule = {
-    'Monday': [
-  ScheduleClass(
-    code: 'IT 331',
-    subject: 'Application Development',
-    time: '8:00–9:30 AM',
-    room: 'CICS 401',
-  ),
-  ScheduleClass(
-    code: 'IT 321',
-    subject: 'Human-computer Interaction',
-    time: '9:30–10:00 AM',
-    room: 'CICS 401',
-  ),
-  ScheduleClass(
-    code: 'IT 332',
-    subject: 'Data Analysis',
-    time: '10:00–11:30 AM',
-    room: 'CICS 402',
-  ),
-],
-    'Tuesday': [
-      ScheduleClass(
-        code: 'IT 331',
-        subject: 'Application Development',
-        time: '1:00–4:00 PM',
-        room: 'LAB 2',
-        previousRoom: 'LAB 1',
-      ),
-    ],
-    'Wednesday': [
-      ScheduleClass(
-        code: 'GEd',
-        subject: 'The Contemporary World',
-        time: '8:00–9:30 AM',
-        room: 'CICS 401',
-      ),
-    ],
-    'Thursday': [],
-    'Friday': [],
-    'Saturday': [],
-    'Sunday': [],
-  };
 
   // DAY AND WEEK BUTTONS
   Widget _viewButton({
@@ -413,10 +440,35 @@ void initState() {
   if (!mounted) return;
 
   if (result is Map && result['block'] is String) {
+    final nextBlock = (result['block'] as String).trim().toUpperCase();
+    final nextName = (result['fullName'] as String?)?.trim();
+    final nextProgram = (result['program'] as String?)?.trim();
+    final nextContact = (result['contact'] as String?)?.trim();
+
+    if (SupabaseConfig.isInitialized &&
+        AuthService.instance.currentUser != null &&
+        nextBlock.isNotEmpty) {
+      try {
+        final cached = AuthService.instance.cachedProfile;
+        await AuthService.instance.updateProfile(
+          fullName: (nextName != null && nextName.isNotEmpty)
+              ? nextName
+              : (cached?.fullName ?? ''),
+          program: nextProgram,
+          block: nextBlock,
+          contact: nextContact,
+        );
+      } catch (_) {
+        // Keep local block update if remote profile sync fails.
+      }
+      if (!mounted) return;
+    }
+
     setState(() {
-      _currentBlock = (result['block'] as String).trim().toUpperCase();
-      _hasValidBlock = _currentBlock == 'CS 3103';
+      _currentBlock = nextBlock;
+      _hasValidBlock = _currentBlock.isNotEmpty;
     });
+    _loadSchedule();
   }
 },
           style: ElevatedButton.styleFrom(
@@ -725,22 +777,54 @@ if (!_hasValidBlock) ...[
 ],
 
 // DAY VIEW
-if (_hasValidBlock && !_isWeekView) ...[
-  _daySelector(),
+if (_hasValidBlock && _isLoading) ...[
+  const Padding(
+    padding: EdgeInsets.only(top: 50),
+    child: Center(child: CircularProgressIndicator(color: primary)),
+  ),
+] else if (_hasValidBlock && _loadError != null) ...[
+  Padding(
+    padding: const EdgeInsets.only(top: 30),
+    child: Center(
+      child: Column(
+        children: [
+          Text(
+            _loadError!,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(fontSize: 12, color: red),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: _loadSchedule,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  ),
+] else ...[
+  if (_hasValidBlock && !_isWeekView) ...[
+    _daySelector(),
 
-  const SizedBox(height: 18),
+    const SizedBox(height: 18),
 
-  _daySection(_days[_selectedDay]),
+    _daySection(_days[_selectedDay]),
+  ],
+
+  // WEEK VIEW
+  if (_hasValidBlock && _isWeekView) ...[
+    if (_days.every((day) => _schedule[day]!.isEmpty))
+      _daySection(_days[_selectedDay])
+    else
+      ..._days
+          .where((day) => _schedule[day]!.isNotEmpty)
+          .map(_daySection),
+  ],
 ],
-
-// WEEK VIEW
-if (_hasValidBlock && _isWeekView)
-  ..._days
-      .where(
-        (day) =>
-            _schedule[day]!.isNotEmpty,
-      )
-      .map(_daySection),
 
                       const SizedBox(height: 20),
                     ],

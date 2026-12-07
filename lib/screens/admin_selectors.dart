@@ -110,12 +110,9 @@ class AdminSelectors {
     required String selected,
     required List<String> rooms,
   }) {
-    final options = {
-      'CICS 401',
-      'CICS 402',
-      'LAB 2',
+    final options = <String>{
       ...rooms,
-      selected,
+      if (selected.isNotEmpty) selected,
     }.toList();
 
     return _showSelector<String>(
@@ -146,10 +143,10 @@ class AdminSelectors {
   }) {
     return _showSelector<int>(
       context,
-      title: 'Select time · until 7 PM',
+      title: 'Select time · 7 AM–7 PM',
       options: List.generate(
-        23,
-        (index) => 480 + index * 30,
+        25,
+        (index) => 420 + index * 30,
       ),
       selected: selected,
       display: formatTime,

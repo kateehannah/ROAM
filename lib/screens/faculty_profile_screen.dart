@@ -2,6 +2,9 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import '../services/supabase_config.dart';
 import 'faculty_help_support_screen.dart';
 
 import 'edit_profile_screen.dart';
@@ -32,6 +35,37 @@ class _FacultyProfileScreenState
   String _program = 'BS Computer Science';
   String _block = 'CS 3103';
   String _contact = '0917 123 4567';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
+
+    try {
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        if (profile.fullName.isNotEmpty) _fullName = profile.fullName;
+        if (profile.email.isNotEmpty) _email = profile.email;
+        if (profile.program != null && profile.program!.isNotEmpty) {
+          _program = profile.program!;
+        }
+        if (profile.block != null && profile.block!.isNotEmpty) {
+          _block = profile.block!;
+        }
+        if (profile.contact != null) _contact = profile.contact!;
+      });
+    } catch (_) {
+      // Keep fallback state if profile fetch fails.
+    }
+  }
 
   Uint8List? _profileImage;
 
@@ -89,19 +123,38 @@ class _FacultyProfileScreenState
     if (!mounted || result == null) return;
 
     if (result is Map) {
+      final newName = (result['fullName'] as String?) ?? _fullName;
+      final newEmail = (result['email'] as String?) ?? _email;
+      final newProgram = (result['program'] as String?) ?? _program;
+      final newBlock = (result['block'] as String?) ?? _block;
+      final newContact = (result['contact'] as String?) ?? _contact;
+      final newImage = result['profileImage'] as Uint8List?;
+
+      try {
+        await AuthService.instance.updateProfile(
+          fullName: newName,
+          program: newProgram,
+          block: newBlock,
+          contact: newContact,
+        );
+      } on AuthException catch (e) {
+        if (!mounted) return;
+        _showMessage(e.message);
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        _showMessage('Could not update profile: $e');
+        return;
+      }
+
+      if (!mounted) return;
       setState(() {
-        _fullName =
-            result['fullName'] ?? _fullName;
-        _email =
-            result['email'] ?? _email;
-        _program =
-            result['program'] ?? _program;
-        _block =
-            result['block'] ?? _block;
-        _contact =
-            result['contact'] ?? _contact;
-        _profileImage =
-            result['profileImage'] as Uint8List?;
+        _fullName = newName;
+        _email = newEmail;
+        _program = newProgram;
+        _block = newBlock;
+        _contact = newContact;
+        _profileImage = newImage;
       });
 
       _showMessage(
@@ -296,15 +349,7 @@ class _FacultyProfileScreenState
                   title: 'Sign out',
                   onPressed: () {
                     Navigator.pop(dialogContext);
-
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const SignedOutScreen(role: 'Faculty')
-                      ),
-                      (route) => false,
-                    );
+                    _performSignOut();
                   },
                 ),
 
@@ -325,8 +370,23 @@ class _FacultyProfileScreenState
     );
   }
 
-  // Reserved for backend sign-out error handling.
-  // ignore: unused_element
+  Future<void> _performSignOut() async {
+    try {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const SignedOutScreen(role: 'Faculty'),
+        ),
+        (route) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showSignOutErrorDialog();
+    }
+  }
+
   void _showSignOutErrorDialog() {
     showDialog(
       context: context,

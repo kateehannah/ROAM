@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
 import 'forgot_password_screen.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
@@ -22,7 +24,7 @@ class _ChangePasswordScreenState
   final _newController = TextEditingController();
   final _confirmController = TextEditingController();
 
-  String _currentPassword = 'Test1234';
+  bool _isUpdating = false;
 
   @override
   void dispose() {
@@ -32,27 +34,57 @@ class _ChangePasswordScreenState
     super.dispose();
   }
 
-  void _updatePassword() {
+  Future<void> _updatePassword() async {
     FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate() || _isUpdating) {
       return;
     }
 
     setState(() {
-      _currentPassword = _newController.text;
+      _isUpdating = true;
     });
 
-    _currentController.clear();
-    _newController.clear();
-    _confirmController.clear();
+    try {
+      await AuthService.instance.updatePassword(
+        currentPassword: _currentController.text,
+        newPassword: _newController.text,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password updated successfully!'),
-        backgroundColor: primary,
-      ),
-    );
+      if (!mounted) return;
+      _currentController.clear();
+      _newController.clear();
+      _confirmController.clear();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password updated successfully!'),
+          backgroundColor: primary,
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not update password: $e'),
+          backgroundColor: const Color(0xFFB42318),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdating = false;
+        });
+      }
+    }
   }
 
   Widget _passwordField({
@@ -226,10 +258,6 @@ class _ChangePasswordScreenState
                               return 'Enter current password';
                             }
 
-                            if (value != _currentPassword) {
-                              return 'Incorrect password';
-                            }
-
                             return null;
                           },
                         ),
@@ -288,7 +316,7 @@ class _ChangePasswordScreenState
                             width: 270,
                             height: 46,
                             child: ElevatedButton(
-                              onPressed: _updatePassword,
+                              onPressed: _isUpdating ? null : _updatePassword,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: primary,
                                 foregroundColor: Colors.white,
@@ -298,13 +326,22 @@ class _ChangePasswordScreenState
                                       BorderRadius.circular(30),
                                 ),
                               ),
-                              child: Text(
-                                'Update Password',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                              child: _isUpdating
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      'Update Password',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                             ),
                           ),
                         ),
