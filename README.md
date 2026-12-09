@@ -281,11 +281,11 @@ ROAM is collaboratively developed by five Computer Science students.
 
 | Name | Role | GitHub |
 |------|------|--------|
-| **Kate Hannah Bem P. De Leon** | Frontend Developer | [@kateehannah](https://github.com/kateehannah) |
+| **Kate Hannah Bem De Leon** | Frontend Developer | [@kateehannah](https://github.com/kateehannah) |
 | **Cindy Pauleen Mortel** | UI Designer | [@cindymortel-cs](https://github.com/cindymortel-cs) |
 | **Rechel Umali** | UI Designer | [@rechelalala](https://github.com/rechelalala) |
-| **Kurt (Josefu Maeda)** | Backend Developer | [@JosefuMaeda](https://github.com/JosefuMaeda) |
-| **AJ (Andrei)** | Backend Developer | [@andreiiiizz](https://github.com/andreiiiizz) |
+| **Kurt Andrei Villena** | Backend Developer | [@JosefuMaeda](https://github.com/JosefuMaeda) |
+| **Josefu Maeda** | Backend Developer | [@andreiiiizz](https://github.com/andreiiiizz) |
 
 ### Development Responsibilities
 
