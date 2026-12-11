@@ -18,15 +18,35 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+<<<<<<< HEAD
   testWidgets('Student HomeScreen does NOT expose Rooms or My Requests (faculty only)', (tester) async {
+=======
+  testWidgets('Student HomeScreen exposes Rooms and My Requests and opens them', (tester) async {
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     _setViewport(tester, const Size(390, 844));
 
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
     await tester.pump();
 
+<<<<<<< HEAD
     expect(find.text('Rooms'), findsNothing);
     expect(find.text('My Requests'), findsNothing);
     expect(find.text('Schedule'), findsWidgets);
+=======
+    expect(find.text('Rooms'), findsOneWidget);
+    expect(find.text('My Requests'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('My Requests'));
+    await tester.tap(find.text('My Requests'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bookings'), findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Approved'), findsOneWidget);
+    expect(find.text('Rejected'), findsOneWidget);
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     expect(tester.takeException(), isNull);
   });
 

@@ -1,11 +1,32 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+<<<<<<< HEAD
 import '../models/announcement.dart';
 import '../services/announcement_service.dart';
 import '../services/supabase_config.dart';
 import 'schedule_screen.dart';
 
+=======
+import 'schedule_screen.dart';
+
+class AlertItem {
+  final String title;
+  final String subject;
+  final String subtitle;
+  final String details;
+  bool isUnread;
+
+  AlertItem({
+    required this.title,
+    required this.subject,
+    required this.subtitle,
+    required this.details,
+    this.isUnread = true,
+  });
+}
+
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 class AlertsScreen extends StatefulWidget {
   const AlertsScreen({
     super.key,
@@ -27,6 +48,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   bool _unreadOnly = false;
 
+<<<<<<< HEAD
   // ANNOUNCEMENTS FROM THE DATABASE (already filtered by the student's block)
   List<Announcement> _alerts = [];
   bool _isLoading = true;
@@ -82,6 +104,29 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 
   List<Announcement> get _visibleAlerts {
+=======
+  // SAMPLE NOTIFICATIONS
+  final List<AlertItem> _alerts = [
+    AlertItem(
+      title: 'Room changed',
+      subject: 'IT 331',
+      subtitle: 'Lab 1 → Lab 2, at 1:00 PM',
+      details: 'From Lab 1 to Lab 2, at 1:00 to 4:00 PM',
+      isUnread: true,
+    ),
+    AlertItem(
+      title: 'Class cancelled',
+      subject: 'MATH 408',
+      subtitle: 'Wed Nov 25 · Prof. Macalalad',
+      details:
+          'Your MATH 408 class on Wednesday, November 25, '
+          'has been cancelled.',
+      isUnread: false,
+    ),
+  ];
+
+  List<AlertItem> get _visibleAlerts {
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     if (widget.showEmptyState) {
       return [];
     }
@@ -128,8 +173,15 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 
   // NOTIFICATION DETAILS POP-UP
+<<<<<<< HEAD
   void _showAlertDetails(Announcement alert) {
     _markRead(alert);
+=======
+  void _showAlertDetails(AlertItem alert) {
+    setState(() {
+      alert.isUnread = false;
+    });
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
     showDialog(
       context: context,
@@ -251,7 +303,11 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 
   // NOTIFICATION CARD
+<<<<<<< HEAD
   Widget _alertCard(Announcement alert) {
+=======
+  Widget _alertCard(AlertItem alert) {
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Material(
@@ -505,6 +561,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                       const SizedBox(height: 22),
 
                       // NOTIFICATION LIST
+<<<<<<< HEAD
                       if (_isLoading)
                         const Padding(
                           padding: EdgeInsets.only(top: 120),
@@ -538,6 +595,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
                           ),
                         )
                       else if (visibleAlerts.isEmpty)
+=======
+                      if (visibleAlerts.isEmpty)
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                         _emptyState()
                       else
                         ...visibleAlerts.map(_alertCard),

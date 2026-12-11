@@ -11,6 +11,10 @@ import 'help_support_screen.dart';
 import 'signed_out_screen.dart';
 import 'schedule_screen.dart';
 import 'examination_screen.dart';
+<<<<<<< HEAD
+=======
+import 'faculty_rooms_screen.dart';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import 'floor_map_screen.dart';
 import 'alerts_screen.dart';
 
@@ -23,12 +27,20 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+<<<<<<< HEAD
   String _fullName = '';
   String _schoolId = '';
   String _email = '';
   String _program = '';
   String _block = '';
   String? _avatarUrl;
+=======
+  String _fullName = 'Yela Cueto';
+  String _schoolId = '2023-01245';
+  String _email = 'student@example.com';
+  String _program = 'BS Computer Science';
+  String _block = 'CS 3103';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   String _contact = '';
 
   @override
@@ -58,9 +70,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (profile.block != null && profile.block!.isNotEmpty) {
           _block = profile.block!;
         }
+<<<<<<< HEAD
         _block = (profile.block ?? '').trim();
         if (profile.contact != null) _contact = profile.contact!;
         _avatarUrl = profile.avatarUrl;
+=======
+        if (profile.contact != null) _contact = profile.contact!;
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       });
     } catch (_) {
       // Keep fallback state if profile fetch fails.
@@ -68,7 +84,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Uint8List? _profileImage;
+<<<<<<< HEAD
   String _selectedOption = '';
+=======
+  String _selectedOption = 'Edit profile';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
   List<bool> _notificationPreferences = [
   true,
@@ -392,6 +412,10 @@ Widget _buildMenu(BuildContext context) {
   final menuItems = [
     'Home',
     'Class',
+<<<<<<< HEAD
+=======
+    'Rooms',
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     'Floor Map',
     'Examination',
     'Alerts',
@@ -456,6 +480,16 @@ Widget _buildMenu(BuildContext context) {
       builder: (context) => const ScheduleScreen(),
     ),
   );
+<<<<<<< HEAD
+=======
+} else if (item == 'Rooms') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const FacultyRoomsScreen(),
+    ),
+  );
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 } else if (item == 'Floor Map') {
   Navigator.push(
     this.context,
@@ -581,7 +615,11 @@ Widget _buildMenu(BuildContext context) {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
+<<<<<<< HEAD
                         maxWidth: 700,
+=======
+                        maxWidth: 420,
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                       ),
                       child: Column(
                         children: [
@@ -591,11 +629,16 @@ Widget _buildMenu(BuildContext context) {
   backgroundColor: const Color(0xFF2B6D86),
   backgroundImage: _profileImage != null
       ? MemoryImage(_profileImage!)
+<<<<<<< HEAD
       : (_avatarUrl != null && _avatarUrl!.isNotEmpty
           ? NetworkImage(_avatarUrl!) as ImageProvider
           : null),
   child: (_profileImage == null &&
           (_avatarUrl == null || _avatarUrl!.isEmpty))
+=======
+      : null,
+  child: _profileImage == null
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       ? Text(
           _initials,
           style: GoogleFonts.poppins(
@@ -644,6 +687,7 @@ Widget _buildMenu(BuildContext context) {
       context,
       MaterialPageRoute(
         builder: (context) => EditProfileScreen(
+<<<<<<< HEAD
           fullName: _fullName,
           email: _email,
           program: _program,
@@ -653,11 +697,21 @@ Widget _buildMenu(BuildContext context) {
           avatarUrl: _avatarUrl,
           profileImage: _profileImage,
         ),
+=======
+  fullName: _fullName,
+  email: _email,
+  program: _program,
+  block: _block,
+  contact: _contact,
+  profileImage: _profileImage,
+),
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       ),
     );
 
     if (result != null && mounted) {
       final newName = (result['fullName'] as String?) ?? _fullName;
+<<<<<<< HEAD
       final newContact = (result['contact'] as String?) ?? _contact;
       final pickedImage = result['profileImage'] as Uint8List?;
 
@@ -687,14 +741,32 @@ Widget _buildMenu(BuildContext context) {
           _avatarUrl = refreshed?.avatarUrl ?? newAvatarUrl ?? _avatarUrl;
           _profileImage = null;
         });
+=======
+      final newEmail = (result['email'] as String?) ?? _email;
+      final newProgram = (result['program'] as String?) ?? _program;
+      final newBlock = (result['block'] as String?) ?? _block;
+      final newContact = (result['contact'] as String?) ?? _contact;
+      final newImage = result['profileImage'] as Uint8List?;
+
+      try {
+        await AuthService.instance.updateProfile(
+          fullName: newName,
+          program: newProgram,
+          block: newBlock,
+          contact: newContact,
+        );
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       } on AuthException catch (e) {
         if (!mounted) return;
         _showMessage(this.context, e.message);
         return;
+<<<<<<< HEAD
       } on StorageException catch (e) {
         if (!mounted) return;
         _showMessage(this.context, 'Could not upload picture: ${e.message}');
         return;
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       } catch (e) {
         if (!mounted) return;
         _showMessage(this.context, 'Could not update profile: $e');
@@ -702,10 +774,26 @@ Widget _buildMenu(BuildContext context) {
       }
 
       if (!mounted) return;
+<<<<<<< HEAD
       _showMessage(
         this.context,
         'Profile updated successfully!',
       );
+=======
+      setState(() {
+        _fullName = newName;
+        _email = newEmail;
+        _program = newProgram;
+        _block = newBlock;
+        _contact = newContact;
+        _profileImage = newImage;
+      });
+
+      _showMessage(
+  this.context,
+  'Profile updated successfully!',
+);
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     }
   },
 ),

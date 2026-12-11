@@ -9,6 +9,10 @@ import 'profile_screen.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'schedule_screen.dart';
 import 'examination_screen.dart';
+<<<<<<< HEAD
+=======
+import 'faculty_rooms_screen.dart';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import 'floor_map_screen.dart';
 import 'alerts_screen.dart';
 
@@ -26,7 +30,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late bool _hasValidBlock;
+<<<<<<< HEAD
   String _currentBlock = '';
+=======
+  late String _currentBlock;
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   String _displayName = 'Student';
   List<ClassSession> _classes = [];
   bool _isLoadingClasses = false;
@@ -39,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
+<<<<<<< HEAD
     // The block is assigned by the admin (enrollment roster). No default block.
     final cached = AuthService.instance.cachedProfile;
     _currentBlock = (cached?.block ?? '').trim();
@@ -46,6 +55,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (cached != null && cached.fullName.trim().isNotEmpty) {
       _displayName = cached.fullName.trim();
     }
+=======
+    _hasValidBlock = widget.hasValidBlock;
+    _currentBlock = _hasValidBlock ? 'CS 3103' : 'CS 3104';
+    final cached = AuthService.instance.cachedProfile;
+    if (cached != null && cached.fullName.trim().isNotEmpty) {
+      _displayName = cached.fullName.trim();
+    }
+    if (cached?.block != null && cached!.block!.trim().isNotEmpty) {
+      _currentBlock = cached.block!.trim();
+    }
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     _loadProfileAndClasses();
   }
 
@@ -56,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     try {
+<<<<<<< HEAD
       // Always re-read so a block change made by the admin shows up right away.
       var profile =
           await AuthService.instance.getCurrentProfile(forceRefresh: true);
@@ -77,6 +98,22 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (_) {
       // Keep cached display name if profile fetch fails.
+=======
+      final profile = await AuthService.instance.getCurrentProfile();
+      if (!mounted) return;
+      if (profile != null) {
+        setState(() {
+          if (profile.fullName.trim().isNotEmpty) {
+            _displayName = profile.fullName.trim();
+          }
+          if (profile.block != null && profile.block!.trim().isNotEmpty) {
+            _currentBlock = profile.block!.trim();
+          }
+        });
+      }
+    } catch (_) {
+      // Keep cached/default display name if profile fetch fails.
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     }
 
     await _loadClasses();
@@ -117,18 +154,39 @@ class _HomeScreenState extends State<HomeScreen> {
   static const headerColor = Color(0xFF4385A0);
 
 Future<void> _openSchedule() async {
+<<<<<<< HEAD
   await Navigator.push(
+=======
+  final result = await Navigator.push(
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     context,
     MaterialPageRoute(
       builder: (context) => ScheduleScreen(
         hasValidBlock: _hasValidBlock,
+<<<<<<< HEAD
         block: _currentBlock.isEmpty ? null : _currentBlock,
+=======
+        block: _currentBlock,
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       ),
     ),
   );
 
   if (!mounted) return;
+<<<<<<< HEAD
   _loadProfileAndClasses();
+=======
+
+  if (result is Map &&
+      result['block'] is String &&
+      result['hasValidBlock'] is bool) {
+    setState(() {
+      _currentBlock = result['block'] as String;
+      _hasValidBlock = result['hasValidBlock'] as bool;
+    });
+    _loadClasses();
+  }
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 }
   // TEMPORARY NOTIFICATION
   void _showMessage(BuildContext context, String message) {
@@ -340,6 +398,10 @@ Widget _buildMenu(BuildContext context) {
   final menuItems = [
     'Home',
     'Class',
+<<<<<<< HEAD
+=======
+    'Rooms',
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     'Floor Map',
     'Examination',
     'Alerts',
@@ -406,6 +468,16 @@ Widget _buildMenu(BuildContext context) {
     _loadProfileAndClasses();
   } else if (item == 'Class') {
   _openSchedule();
+<<<<<<< HEAD
+=======
+} else if (item == 'Rooms') {
+  Navigator.push(
+    this.context,
+    MaterialPageRoute(
+      builder: (context) => const FacultyRoomsScreen(),
+    ),
+  );
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 } else if (item == 'Floor Map') {
   Navigator.push(
     this.context,
@@ -493,10 +565,15 @@ Widget _wrongBlockCard() {
           const SizedBox(height: 30),
 
           Text(
+<<<<<<< HEAD
             'You are not assigned to a block yet. Your block and '
 'schedule are set by the admin from the enrollment list, '
 'so no classes are shown. Contact the CICS admin office '
 'if you think this is a mistake.',
+=======
+            'Block $_currentBlock does not match an '
+'enrolled block, so no classes are shown.',
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
               fontSize: 12,
@@ -510,6 +587,7 @@ Widget _wrongBlockCard() {
   );
 }
 
+<<<<<<< HEAD
   // EXPLORE ROAM GRID (auto-fits the screen width)
   Widget _exploreCards() {
     return GridView(
@@ -567,6 +645,8 @@ Widget _wrongBlockCard() {
     );
   }
 
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   // SECTION HEADING
   Widget _sectionTitle(String title) {
     return Text(
@@ -652,7 +732,11 @@ Widget _wrongBlockCard() {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
+<<<<<<< HEAD
                         maxWidth: 1100,
+=======
+                        maxWidth: 460,
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                       ),
                       child: Column(
                         crossAxisAlignment:
@@ -795,7 +879,124 @@ else
 
                           const SizedBox(height: 10),
 
+<<<<<<< HEAD
                           _exploreCards(),
+=======
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Schedule',
+                                  description:
+                                      'See your daily and weekly classes',
+                                 onTap: _openSchedule,
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Floor Map',
+                                  description:
+                                      'Locate a room by floor',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const FloorMapScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Examination',
+                                  description:
+                                      'See your scheduled exams',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const ExaminationScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Roam Alert',
+                                  description:
+                                      'Read changes and announcements',
+                                  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const AlertsScreen(),
+    ),
+  );
+},
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'Rooms',
+                                  description:
+                                      'Check availability and reserve',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const FacultyRoomsScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+
+                              const SizedBox(width: 20),
+
+                              Expanded(
+                                child: _exploreCard(
+                                  title: 'My Requests',
+                                  description:
+                                      'Track pending and approved requests',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const FacultyRoomsScreen(
+                                          initialPage: 'bookings',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                         ],
                       ),
                     ),

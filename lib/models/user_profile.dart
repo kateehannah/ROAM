@@ -9,8 +9,11 @@ class UserProfile {
   final String? block;
   final String? contact;
   final String? office;
+<<<<<<< HEAD
   final int? yearLevel;
   final String? avatarUrl;
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
   const UserProfile({
     required this.id,
@@ -22,8 +25,11 @@ class UserProfile {
     this.block,
     this.contact,
     this.office,
+<<<<<<< HEAD
     this.yearLevel,
     this.avatarUrl,
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -37,6 +43,7 @@ class UserProfile {
       block: json['block'] as String?,
       contact: json['contact'] as String?,
       office: json['office'] as String?,
+<<<<<<< HEAD
       yearLevel: (json['year_level'] as num?)?.toInt(),
       avatarUrl: json['avatar_url'] as String?,
     );
@@ -57,6 +64,22 @@ class UserProfile {
   /// True once the admin has assigned this student to a block.
   bool get hasBlock => (block ?? '').trim().isNotEmpty;
 
+=======
+    );
+  }
+
+  /// Editable profile fields only; `id` and `role` are excluded for security.
+  Map<String, dynamic> toUpdateJson() {
+    return {
+      'full_name': fullName.trim(),
+      'program': _nullIfEmpty(program),
+      'block': _nullIfEmpty(block),
+      'contact': _nullIfEmpty(contact),
+      'office': _nullIfEmpty(office),
+    };
+  }
+
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   static String? _nullIfEmpty(String? value) {
     if (value == null) return null;
     final trimmed = value.trim();

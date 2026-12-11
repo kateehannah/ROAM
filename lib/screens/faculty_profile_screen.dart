@@ -32,6 +32,11 @@ class _FacultyProfileScreenState
 
   String _fullName = 'John Glenn Manalo';
   String _email = 'faculty@example.com';
+<<<<<<< HEAD
+=======
+  String _program = 'BS Computer Science';
+  String _block = 'CS 3103';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   String _contact = '0917 123 4567';
 
   @override
@@ -52,8 +57,18 @@ class _FacultyProfileScreenState
       setState(() {
         if (profile.fullName.isNotEmpty) _fullName = profile.fullName;
         if (profile.email.isNotEmpty) _email = profile.email;
+<<<<<<< HEAD
         if (profile.contact != null) _contact = profile.contact!;
         _avatarUrl = profile.avatarUrl;
+=======
+        if (profile.program != null && profile.program!.isNotEmpty) {
+          _program = profile.program!;
+        }
+        if (profile.block != null && profile.block!.isNotEmpty) {
+          _block = profile.block!;
+        }
+        if (profile.contact != null) _contact = profile.contact!;
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       });
     } catch (_) {
       // Keep fallback state if profile fetch fails.
@@ -61,9 +76,14 @@ class _FacultyProfileScreenState
   }
 
   Uint8List? _profileImage;
+<<<<<<< HEAD
   String? _avatarUrl;
 
   String _selectedOption = '';
+=======
+
+  String _selectedOption = 'Edit profile';
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
   List<bool> _notificationPreferences = [
     true,
@@ -106,10 +126,17 @@ class _FacultyProfileScreenState
         builder: (context) => EditProfileScreen(
           fullName: _fullName,
           email: _email,
+<<<<<<< HEAD
           contact: _contact,
           avatarUrl: _avatarUrl,
           profileImage: _profileImage,
           showAcademicInfo: false,
+=======
+          program: _program,
+          block: _block,
+          contact: _contact,
+          profileImage: _profileImage,
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
         ),
       ),
     );
@@ -118,6 +145,7 @@ class _FacultyProfileScreenState
 
     if (result is Map) {
       final newName = (result['fullName'] as String?) ?? _fullName;
+<<<<<<< HEAD
       final newContact = (result['contact'] as String?) ?? _contact;
       final pickedImage = result['profileImage'] as Uint8List?;
 
@@ -141,14 +169,32 @@ class _FacultyProfileScreenState
           _avatarUrl = updated.avatarUrl ?? _avatarUrl;
           _profileImage = null;
         });
+=======
+      final newEmail = (result['email'] as String?) ?? _email;
+      final newProgram = (result['program'] as String?) ?? _program;
+      final newBlock = (result['block'] as String?) ?? _block;
+      final newContact = (result['contact'] as String?) ?? _contact;
+      final newImage = result['profileImage'] as Uint8List?;
+
+      try {
+        await AuthService.instance.updateProfile(
+          fullName: newName,
+          program: newProgram,
+          block: newBlock,
+          contact: newContact,
+        );
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       } on AuthException catch (e) {
         if (!mounted) return;
         _showMessage(e.message);
         return;
+<<<<<<< HEAD
       } on StorageException catch (e) {
         if (!mounted) return;
         _showMessage('Could not upload picture: ${e.message}');
         return;
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       } catch (e) {
         if (!mounted) return;
         _showMessage('Could not update profile: $e');
@@ -156,6 +202,18 @@ class _FacultyProfileScreenState
       }
 
       if (!mounted) return;
+<<<<<<< HEAD
+=======
+      setState(() {
+        _fullName = newName;
+        _email = newEmail;
+        _program = newProgram;
+        _block = newBlock;
+        _contact = newContact;
+        _profileImage = newImage;
+      });
+
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       _showMessage(
         'Profile updated successfully!',
       );
@@ -652,11 +710,16 @@ class _FacultyProfileScreenState
                         backgroundImage:
                             _profileImage != null
                             ? MemoryImage(_profileImage!)
+<<<<<<< HEAD
                             : (_avatarUrl != null && _avatarUrl!.isNotEmpty
                                 ? NetworkImage(_avatarUrl!) as ImageProvider
                                 : null),
                         child: (_profileImage == null &&
                                 (_avatarUrl == null || _avatarUrl!.isEmpty))
+=======
+                            : null,
+                        child: _profileImage == null
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                             ? Text(
                                 _initials,
                                 style: GoogleFonts.poppins(

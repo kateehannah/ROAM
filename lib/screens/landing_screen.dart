@@ -37,17 +37,30 @@ class _LandingScreenState extends State<LandingScreen> {
 
   @override
   Widget build(BuildContext context) {
+<<<<<<< HEAD
     final screenWidth = MediaQuery.sizeOf(context).width;
     final logoWidth = (screenWidth * 0.68).clamp(180.0, 300.0).toDouble();
 
+=======
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     return Scaffold(
       backgroundColor: const Color(0xFF4385A0),
       body: SafeArea(
         child: Center(
+<<<<<<< HEAD
           child: Image.asset(
             'assets/images/roam_logo.png',
             width: logoWidth,
             fit: BoxFit.contain,
+=======
+          child: FractionalTranslation(
+            translation: const Offset(0, -0.16),
+            child: Image.asset(
+              'assets/images/roam_logo.png',
+              width: MediaQuery.sizeOf(context).width * 0.68,
+              fit: BoxFit.contain,
+            ),
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
           ),
         ),
       ),

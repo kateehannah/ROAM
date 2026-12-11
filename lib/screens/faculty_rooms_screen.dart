@@ -1769,6 +1769,7 @@ class _FacultyRoomsScreenState
     }
   }
 
+<<<<<<< HEAD
   // Room availability and reservations are for faculty only.
   Widget _facultyOnlyNotice() {
     return Scaffold(
@@ -1804,6 +1805,10 @@ class _FacultyRoomsScreenState
       return _facultyOnlyNotice();
     }
 
+=======
+  @override
+  Widget build(BuildContext context) {
+>>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     return PopScope(
       canPop: _page == 'rooms',
       onPopInvokedWithResult: (didPop, result) {
