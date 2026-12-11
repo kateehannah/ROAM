@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -409,6 +411,97 @@ void main() {
             ),
           ),
         );
+      });
+
+      test('6. Profile pic + phone update and alert read state persist in Supabase', () async {
+        final uid = facultyClient.auth.currentUser!.id;
+        final original = await facultyClient
+            .from('profiles')
+            .select()
+            .eq('id', uid)
+            .single();
+
+        final storagePath = '$uid/e2e_avatar.jpg';
+        final dummyBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+
+        try {
+          await facultyClient.storage.from('avatars').uploadBinary(
+                storagePath,
+                dummyBytes,
+                fileOptions: const FileOptions(
+                  upsert: true,
+                  contentType: 'image/jpeg',
+                ),
+              );
+          final avatarUrl =
+              '${facultyClient.storage.from('avatars').getPublicUrl(storagePath)}?v=1';
+
+          final updated = await facultyClient
+              .from('profiles')
+              .update({
+                'full_name': original['full_name'],
+                'contact': '0917-123-4567',
+                'avatar_url': avatarUrl,
+              })
+              .eq('id', uid)
+              .select()
+              .single();
+
+          expect(updated['contact'], '0917-123-4567');
+          expect(updated['avatar_url'], avatarUrl);
+        } finally {
+          await facultyClient
+              .from('profiles')
+              .update({
+                'full_name': original['full_name'],
+                'contact': original['contact'],
+                'avatar_url': original['avatar_url'],
+              })
+              .eq('id', uid);
+          await facultyClient.storage.from('avatars').remove([storagePath]);
+        }
+
+        final announcements =
+            await facultyClient.from('announcements').select('id').limit(1);
+        expect(announcements, isNotEmpty);
+        final announcementId = announcements.first['id'] as String;
+
+        await facultyClient
+            .from('announcement_reads')
+            .delete()
+            .eq('announcement_id', announcementId)
+            .eq('user_id', uid);
+
+        try {
+          await facultyClient.from('announcement_reads').insert({
+            'announcement_id': announcementId,
+            'user_id': uid,
+          });
+
+          // Duplicate insert should fail with unique constraint 23505 (handled idempotently by service).
+          await expectLater(
+            facultyClient.from('announcement_reads').insert({
+              'announcement_id': announcementId,
+              'user_id': uid,
+            }),
+            throwsA(
+              isA<PostgrestException>().having((e) => e.code, 'code', '23505'),
+            ),
+          );
+
+          final reads = await facultyClient
+              .from('announcement_reads')
+              .select('announcement_id')
+              .eq('announcement_id', announcementId)
+              .eq('user_id', uid);
+          expect(reads, hasLength(1));
+        } finally {
+          await facultyClient
+              .from('announcement_reads')
+              .delete()
+              .eq('announcement_id', announcementId)
+              .eq('user_id', uid);
+        }
       });
     },
   );

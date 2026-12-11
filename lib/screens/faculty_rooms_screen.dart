@@ -57,6 +57,9 @@ class _FacultyRoomsScreenState
   String? _reservationsError;
   String _statusFilter = 'all';
   bool _isSubmittingBooking = false;
+  bool _isStudentRestricted = false;
+  bool _checkingRole = false;
+  bool _restrictionDialogShown = false;
   StreamSubscription<List<Reservation>>? _reservationsSub;
 
   late DateTime _selectedDate;
@@ -97,13 +100,136 @@ class _FacultyRoomsScreenState
     _selectedDate = today;
     _focusedDate = today;
     _bookingDate = today;
-    final cachedBlock = AuthService.instance.cachedProfile?.block?.trim();
+
+    final cached = AuthService.instance.cachedProfile;
+    final cachedBlock = cached?.block?.trim();
     if (cachedBlock != null && cachedBlock.isNotEmpty) {
       _selectedBlock = cachedBlock;
     }
+
+    if (cached?.role.toLowerCase() == 'student') {
+      _isStudentRestricted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showStudentRestrictionDialog();
+      });
+      return;
+    }
+
+    if (cached == null &&
+        SupabaseConfig.isInitialized &&
+        AuthService.instance.currentUser != null) {
+      _checkingRole = true;
+      _verifyRoleAndLoad();
+      return;
+    }
+
     _loadRooms();
     _loadMyReservations();
     _subscribeToMyReservations();
+  }
+
+  Future<void> _verifyRoleAndLoad() async {
+    try {
+      final profile =
+          await AuthService.instance.getCurrentProfile(forceRefresh: true);
+      if (!mounted) return;
+      if (profile?.role.toLowerCase() == 'student') {
+        setState(() {
+          _checkingRole = false;
+          _isStudentRestricted = true;
+        });
+        _showStudentRestrictionDialog();
+        return;
+      }
+      final block = profile?.block?.trim();
+      setState(() {
+        _checkingRole = false;
+        if (block != null && block.isNotEmpty) {
+          _selectedBlock = block;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checkingRole = false;
+      });
+    }
+
+    _loadRooms();
+    _loadMyReservations();
+    _subscribeToMyReservations();
+  }
+
+  Future<void> _showStudentRestrictionDialog() async {
+    if (_restrictionDialogShown || !mounted) return;
+    _restrictionDialogShown = true;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black54,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Access Restricted',
+                  style: GoogleFonts.poppins(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: darkBlue,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Room bookings and reservations are available to faculty members only.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: darkBlue,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      if (Navigator.canPop(context)) {
+                        Navigator.pop(context);
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: darkBlue,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      'Go Back',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _loadMyReservations() async {
@@ -1769,7 +1895,6 @@ class _FacultyRoomsScreenState
     }
   }
 
-<<<<<<< HEAD
   // Room availability and reservations are for faculty only.
   Widget _facultyOnlyNotice() {
     return Scaffold(
@@ -1785,14 +1910,34 @@ class _FacultyRoomsScreenState
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(
-            'Room reservations are available to faculty only.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: darkBlue,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Room bookings and reservations are available to faculty members only.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: darkBlue,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    _showStudentRestrictionDialog();
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: darkBlue,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Go Back'),
+              ),
+            ],
           ),
         ),
       ),
@@ -1801,14 +1946,20 @@ class _FacultyRoomsScreenState
 
   @override
   Widget build(BuildContext context) {
-    if (AuthService.instance.cachedProfile?.role == 'student') {
+    if (_checkingRole) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFE8F5FA),
+        body: Center(
+          child: CircularProgressIndicator(color: darkBlue),
+        ),
+      );
+    }
+
+    if (_isStudentRestricted ||
+        AuthService.instance.cachedProfile?.role.toLowerCase() == 'student') {
       return _facultyOnlyNotice();
     }
 
-=======
-  @override
-  Widget build(BuildContext context) {
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     return PopScope(
       canPop: _page == 'rooms',
       onPopInvokedWithResult: (didPop, result) {

@@ -3,27 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/class_session.dart';
 import '../models/room.dart';
-<<<<<<< HEAD
 import '../services/roster_service.dart';
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import '../services/room_service.dart';
 import '../services/supabase_config.dart';
 import 'admin_profile_screen.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_selectors.dart';
 
-<<<<<<< HEAD
-=======
-class AdminStudent {
-  String name;
-  String id;
-  String block;
-
-  AdminStudent(this.name, this.id, this.block);
-}
-
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 class AdminCollegeScreen extends StatefulWidget {
   final String initialPage;
 
@@ -94,37 +80,12 @@ class _AdminCollegeScreenState
     [3, 3, 3, 3],
   ];
 
-<<<<<<< HEAD
-=======
-  final studentCounts = [
-    [105, 98, 96, 93],
-    [120, 118, 117, 113],
-  ];
-
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   final conflictCounts = [
     [0, 0, 2, 0],
     [0, 0, 1, 0],
   ];
 
-<<<<<<< HEAD
   List<RosterStudent> _roster = const [];
-=======
-  static final Map<String, List<AdminStudent>>
-      studentRecords = {
-    'CS 3103': [
-      AdminStudent('Yela Cueto', '2023-01245', 'CS 3103'),
-      AdminStudent('Marco Dela Cruz', '2023-01301', 'CS 3103'),
-      AdminStudent('Ana Lim', '2023-01188', 'CS 3104'),
-      AdminStudent('Paola Reyes', '2023-01410', 'CS 3103'),
-      AdminStudent('Jules Navarro', '2023-01377', 'CS 3103'),
-      AdminStudent('Mika Santos', '2023-01299', 'CS 3103'),
-      AdminStudent('Carlo Bautista', '2023-01322', 'CS 3103'),
-      AdminStudent('Dana Flores', '2023-01456', 'CS 3103'),
-    ],
-  };
-
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   List<Room> _dbRooms = const [];
   List<ClassSession> _dbSchedules = const [];
   bool _loading = false;
@@ -153,7 +114,6 @@ class _AdminCollegeScreenState
       ? _dbRooms.where((r) => r.isActive).map((r) => r.code).toList()
       : rooms;
 
-<<<<<<< HEAD
   List<RosterStudent> get _students => _roster
       .where(
         (s) => s.block.trim().toLowerCase() == _block.trim().toLowerCase(),
@@ -189,10 +149,6 @@ class _AdminCollegeScreenState
     final digits = RegExp(r'\d').firstMatch(block)?.group(0);
     return int.tryParse(digits ?? '') ?? 1;
   }
-=======
-  List<AdminStudent> get _students =>
-      studentRecords.putIfAbsent(_block, () => []);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
   String get _yearLabel =>
       ['1st', '2nd', '3rd', '4th'][_year - 1];
@@ -212,10 +168,6 @@ class _AdminCollegeScreenState
 
       if (widget.initialPage == 'wrong') {
         _studentsTab = true;
-<<<<<<< HEAD
-=======
-        _studentFilter = 'Wrong Block';
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       }
     }
 
@@ -243,30 +195,21 @@ class _AdminCollegeScreenState
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         RoomService.instance.getRooms(activeOnly: false),
         RoomService.instance.getAllSchedules(),
-<<<<<<< HEAD
         // If migration 004 has not been run yet, keep the rest of the page working.
         RosterService.instance
             .getAll()
             .catchError((_) => <RosterStudent>[]),
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       ]);
 
       final loadedRooms = results[0] as List<Room>;
       final loadedSchedules = results[1] as List<ClassSession>;
-<<<<<<< HEAD
       final loadedRoster = results[2] as List<RosterStudent>;
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
       if (!mounted) return;
       setState(() {
         _dbRooms = loadedRooms;
         _dbSchedules = loadedSchedules;
-<<<<<<< HEAD
         _roster = loadedRoster;
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       });
     } catch (e) {
       if (!mounted) return;
@@ -623,15 +566,10 @@ class _AdminCollegeScreenState
     final totalBlocks = blockCounts[index]
         .reduce((a, b) => a + b);
 
-<<<<<<< HEAD
     final totalStudents = List.generate(
       4,
       (i) => _rosterCount(index, i + 1),
     ).reduce((a, b) => a + b);
-=======
-    final totalStudents = studentCounts[index]
-        .reduce((a, b) => a + b);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
     return _panel(
       Column(
@@ -665,11 +603,7 @@ class _AdminCollegeScreenState
               return [
                 _cell('Year ${i + 1}'),
                 _cell('${blockCounts[index][i]}'),
-<<<<<<< HEAD
                 _cell('${_rosterCount(index, i + 1)}'),
-=======
-                _cell('${studentCounts[index][i]}'),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                 _badge(
                   '$conflicts ${conflicts == 1 ? 'conflict' : 'conflicts'}',
                   conflict: conflicts > 0,
@@ -734,11 +668,7 @@ class _AdminCollegeScreenState
   // YEAR AND BLOCK SELECTION
   Widget _yearPage() {
     final count = blockCounts[_program][_year - 1];
-<<<<<<< HEAD
     final total = _rosterCount(_program, _year);
-=======
-    final total = studentCounts[_program][_year - 1];
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     final conflicts = conflictCounts[_program][_year - 1];
 
     final prefix = _program == 0 ? 'CS' : 'IT';
@@ -803,12 +733,7 @@ class _AdminCollegeScreenState
                   final code =
                       '$prefix ${_year}10${i + 1}';
 
-<<<<<<< HEAD
                   final students = _blockCount(code);
-=======
-                  final students = total ~/ count +
-                      (i < total % count ? 1 : 0);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
                   final c = i == 1 ? conflicts : 0;
 
@@ -1661,7 +1586,6 @@ if (label == 'Room' ||
 
   // STUDENT RECORDS
   Widget _studentsPage() {
-<<<<<<< HEAD
     final all = _students;
     final registered = all.where((student) => student.isRegistered).length;
 
@@ -1674,29 +1598,6 @@ if (label == 'Room' ||
       final matchesStatus = _studentFilter == 'All students' ||
           (_studentFilter == 'Registered' && student.isRegistered) ||
           (_studentFilter == 'Not registered' && !student.isRegistered);
-=======
-    final wrong = _students.where(
-      (student) => student.block != _block,
-    ).length;
-
-    final total = _block == 'CS 3103'
-        ? 24 + _students.length
-        : _students.length;
-
-    final filtered = _students.where((student) {
-      final matchesSearch =
-          student.name.toLowerCase().contains(
-                _search.toLowerCase(),
-              ) ||
-          student.id.contains(_search);
-
-      final isWrong = student.block != _block;
-
-      final matchesStatus =
-          _studentFilter == 'All students' ||
-          (_studentFilter == 'Wrong Block' && isWrong) ||
-          (_studentFilter == 'Enrolled' && !isWrong);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
       return matchesSearch && matchesStatus;
     }).toList();
@@ -1704,15 +1605,9 @@ if (label == 'Room' ||
     return Column(
       children: [
         _summaryRow([
-<<<<<<< HEAD
           ['${all.length}', 'Enrolled students'],
           ['$registered', 'With ROAM account'],
           ['${all.length - registered}', 'Not registered yet'],
-=======
-          ['$total', 'Total students'],
-          ['${total - wrong}', 'Enrolled students'],
-          ['$wrong', 'Incorrect block assignments'],
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
         ]),
         const SizedBox(height: 20),
         Row(
@@ -1724,11 +1619,7 @@ if (label == 'Room' ||
                 initialValue: _search,
                 style: _style(14),
                 decoration: _inputDecoration(
-<<<<<<< HEAD
                   hint: 'Search by student name or SR-code',
-=======
-                  hint: 'Search by student name or ID',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                   prefix: const Icon(
                     Icons.search,
                     color: muted,
@@ -1747,11 +1638,7 @@ if (label == 'Room' ||
               child: _dropdown<String>(
                 '',
                 _studentFilter,
-<<<<<<< HEAD
                 ['All students', 'Registered', 'Not registered'],
-=======
-                ['All students', 'Enrolled', 'Wrong Block'],
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                 (value) {
                   setState(() {
                     _studentFilter = value;
@@ -1769,7 +1656,6 @@ if (label == 'Room' ||
               _table(
                 [
                   'Student Name',
-<<<<<<< HEAD
                   'SR-code',
                   'Block',
                   'Account',
@@ -1788,45 +1674,13 @@ if (label == 'Room' ||
                       'Edit',
                       () => _editStudent(student),
                     ),
-=======
-                  'Student ID',
-                  'Entered Block',
-                  'Status',
-                  'Action',
-                ],
-                filtered.map((student) {
-                  final isWrong =
-                      student.block != _block;
-
-                  return [
-                    _cell(student.name, bold: true),
-                    _cell(student.id),
-                    _cell(
-                      student.block,
-                      color: isWrong ? red : dark,
-                    ),
-                    _badge(
-                      isWrong ? 'Wrong Block' : 'Enrolled',
-                      conflict: isWrong,
-                    ),
-                    isWrong
-                        ? _button(
-                            'Review',
-                            () => _reviewStudent(student),
-                          )
-                        : _cell('—'),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                   ];
                 }).toList(),
                 rowHeight: 48,
                 widths: const {
                   0: FlexColumnWidth(2),
                   1: FlexColumnWidth(1.4),
-<<<<<<< HEAD
                   2: FlexColumnWidth(1.2),
-=======
-                  2: FlexColumnWidth(1.3),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                   3: FlexColumnWidth(1.5),
                   4: FlexColumnWidth(1),
                 },
@@ -1843,11 +1697,7 @@ if (label == 'Room' ||
                 ),
               const SizedBox(height: 14),
               Text(
-<<<<<<< HEAD
                 'Showing ${filtered.length} of ${all.length} students',
-=======
-                'Showing ${filtered.length} of $total students',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                 style: _style(14, color: muted),
               ),
             ],
@@ -1857,7 +1707,6 @@ if (label == 'Room' ||
     );
   }
 
-<<<<<<< HEAD
   String _friendlyError(Object error) {
     final text = error.toString();
     if (text.contains('duplicate key') || text.contains('23505')) {
@@ -2025,37 +1874,10 @@ if (label == 'Room' ||
             '${student.fullName} (${student.srCode}) will be removed from the '
             'enrollment list and will no longer see a block or schedule.',
             style: _style(14).copyWith(height: 1.6),
-=======
-  // REVIEW WRONG BLOCK
-  void _reviewStudent(AdminStudent student) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          title: Text(
-            'Review block assignment',
-            style: _style(
-              24,
-              weight: FontWeight.w700,
-            ),
-          ),
-          content: SizedBox(
-            width: 460,
-            child: Text(
-              'Student: ${student.name}\n'
-              'Student ID: ${student.id}\n'
-              'Entered block: ${student.block}\n'
-              'Assigned block: $_block\n\n'
-              'Correct this student’s block assignment?',
-              style: _style(15).copyWith(height: 1.8),
-            ),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
           ),
           actions: [
             _button(
               'Cancel',
-<<<<<<< HEAD
               () => Navigator.pop(dialogContext, false),
               filled: false,
             ),
@@ -2064,24 +1886,10 @@ if (label == 'Room' ||
               () => Navigator.pop(dialogContext, true),
               danger: true,
             ),
-=======
-              () => Navigator.pop(dialogContext),
-              filled: false,
-            ),
-            _button('Correct block', () {
-              setState(() {
-                student.block = _block;
-              });
-
-              Navigator.pop(dialogContext);
-              _message('Block assignment updated. (Demo)');
-            }),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
           ],
         );
       },
     );
-<<<<<<< HEAD
     return result ?? false;
   }
 
@@ -2091,15 +1899,6 @@ if (label == 'Room' ||
     var id = '';
     String? error;
     var saving = false;
-=======
-  }
-
-  // ADD STUDENT
-  void _addStudent() {
-    String name = '';
-    String id = '';
-    String? error;
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
     showDialog(
       context: context,
@@ -2110,25 +1909,13 @@ if (label == 'Room' ||
               backgroundColor: Colors.white,
               title: Text(
                 'Add Student',
-<<<<<<< HEAD
                 style: _style(26, weight: FontWeight.w700),
-=======
-                style: _style(
-                  26,
-                  weight: FontWeight.w700,
-                ),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
               ),
               content: SizedBox(
                 width: 450,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-<<<<<<< HEAD
                   crossAxisAlignment: CrossAxisAlignment.start,
-=======
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                   children: [
                     Text('Full name', style: _style(14)),
                     const SizedBox(height: 8),
@@ -2137,11 +1924,7 @@ if (label == 'Room' ||
                       onChanged: (value) => name = value,
                     ),
                     const SizedBox(height: 16),
-<<<<<<< HEAD
                     Text('SR-code', style: _style(14)),
-=======
-                    Text('Student ID', style: _style(14)),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                     const SizedBox(height: 8),
                     TextField(
                       decoration: _inputDecoration(),
@@ -2152,7 +1935,6 @@ if (label == 'Room' ||
                       'Assigned block: $_block',
                       style: _style(14),
                     ),
-<<<<<<< HEAD
                     const SizedBox(height: 6),
                     Text(
                       'The name must match what the student types when '
@@ -2162,14 +1944,6 @@ if (label == 'Room' ||
                     if (error != null) ...[
                       const SizedBox(height: 10),
                       Text(error!, style: _style(12, color: red)),
-=======
-                    if (error != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        error!,
-                        style: _style(12, color: red),
-                      ),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                     ],
                   ],
                 ),
@@ -2180,7 +1954,6 @@ if (label == 'Room' ||
                   () => Navigator.pop(dialogContext),
                   filled: false,
                 ),
-<<<<<<< HEAD
                 _button(
                   'Add Student',
                   saving
@@ -2218,41 +1991,6 @@ if (label == 'Room' ||
                           }
                         },
                 ),
-=======
-                _button('Add Student', () {
-                  if (name.trim().isEmpty ||
-                      id.trim().isEmpty) {
-                    update(() {
-                      error = 'Please complete all fields.';
-                    });
-                    return;
-                  }
-
-                  final duplicate = studentRecords.values
-                      .expand((records) => records)
-                      .any((student) => student.id == id.trim());
-
-                  if (duplicate) {
-                    update(() {
-                      error = 'Student ID already exists.';
-                    });
-                    return;
-                  }
-
-                  setState(() {
-                    _students.add(
-                      AdminStudent(
-                        name.trim(),
-                        id.trim(),
-                        _block,
-                      ),
-                    );
-                  });
-
-                  Navigator.pop(dialogContext);
-                  _message('Student added. (Demo)');
-                }),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
               ],
             );
           },

@@ -10,7 +10,6 @@ class EditProfileScreen extends StatefulWidget {
   final String program;
   final String block;
   final String contact;
-<<<<<<< HEAD
   final String schoolId;
   final String? avatarUrl;
   final Uint8List? profileImage;
@@ -29,18 +28,6 @@ class EditProfileScreen extends StatefulWidget {
     this.avatarUrl,
     this.profileImage,
     this.showAcademicInfo = true,
-=======
-  final Uint8List? profileImage;
-
-  const EditProfileScreen({
-    super.key,
-    this.fullName = 'Yela Cueto',
-    this.email = 'student@example.com',
-    this.program = 'BS Computer Science',
-    this.block = 'CS 3103',
-    this.contact = '',
-    this.profileImage,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   });
 
   @override
@@ -58,7 +45,6 @@ class _EditProfileScreenState
 
   late final TextEditingController _nameController;
 late final TextEditingController _emailController;
-<<<<<<< HEAD
 late final TextEditingController _contactController;
 
 final ImagePicker _imagePicker = ImagePicker();
@@ -66,22 +52,6 @@ final ImagePicker _imagePicker = ImagePicker();
 // Only set when the user picks a NEW picture in this screen.
 Uint8List? _profileImage;
 
-=======
-late final TextEditingController _blockController;
-late final TextEditingController _contactController;
-
-late String _selectedProgram;
-
-final ImagePicker _imagePicker = ImagePicker();
-Uint8List? _profileImage;
-
-  final List<String> _programs = [
-    'BS Computer Science',
-    'BS Information Technology',
-    'BS Information Systems',
-  ];
-
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   @override
 void initState() {
   super.initState();
@@ -94,21 +64,10 @@ void initState() {
     text: widget.email,
   );
 
-<<<<<<< HEAD
-=======
-  _blockController = TextEditingController(
-    text: widget.block,
-  );
-
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   _contactController = TextEditingController(
     text: widget.contact,
   );
 
-<<<<<<< HEAD
-=======
-  _selectedProgram = widget.program;
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   _profileImage = widget.profileImage;
 }
 
@@ -116,10 +75,6 @@ void initState() {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
-<<<<<<< HEAD
-=======
-    _blockController.dispose();
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     _contactController.dispose();
     super.dispose();
   }
@@ -192,7 +147,6 @@ void initState() {
     );
   }
 
-<<<<<<< HEAD
   // READ-ONLY FIELD (values assigned by the admin)
   Widget _readOnlyField({
     required String label,
@@ -237,8 +191,6 @@ void initState() {
     );
   }
 
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   // REUSABLE TEXT FIELD
   Widget _textField({
     required String label,
@@ -307,12 +259,6 @@ Future<void> _pickProfileImage() async {
 
     Navigator.pop(context, <String, dynamic>{
   'fullName': _nameController.text.trim(),
-<<<<<<< HEAD
-=======
-  'email': _emailController.text.trim(),
-  'program': _selectedProgram,
-  'block': _blockController.text.trim(),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   'contact': _contactController.text.trim(),
   'profileImage': _profileImage,
 });
@@ -382,11 +328,7 @@ Future<void> _pickProfileImage() async {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
-<<<<<<< HEAD
                         maxWidth: 700,
-=======
-                        maxWidth: 420,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                       ),
                       child: Form(
                         key: _formKey,
@@ -402,16 +344,11 @@ Future<void> _pickProfileImage() async {
   backgroundColor: const Color(0xFF2B6D86),
   backgroundImage: _profileImage != null
       ? MemoryImage(_profileImage!)
-<<<<<<< HEAD
       : (widget.avatarUrl != null && widget.avatarUrl!.isNotEmpty
           ? NetworkImage(widget.avatarUrl!) as ImageProvider
           : null),
   child: (_profileImage == null &&
           (widget.avatarUrl == null || widget.avatarUrl!.isEmpty))
-=======
-      : null,
-  child: _profileImage == null
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       ? Text(
           _initials,
           style: GoogleFonts.poppins(
@@ -506,7 +443,6 @@ Future<void> _pickProfileImage() async {
                               },
                             ),
 
-<<<<<<< HEAD
                             // INSTITUTIONAL EMAIL (account identity, read-only)
                             _readOnlyField(
                               label: 'Institutional email',
@@ -534,80 +470,6 @@ Future<void> _pickProfileImage() async {
                                     'admin office if this is wrong.',
                               ),
                             ],
-=======
-                            // INSTITUTIONAL EMAIL
-                            _textField(
-                              label: 'Institutional email',
-                              hint: 'Enter institutional email',
-                              controller: _emailController,
-                              keyboardType:
-                                  TextInputType.emailAddress,
-                              validator: (value) {
-                                if (value == null ||
-                                    value.trim().isEmpty) {
-                                  return 'Please enter your email';
-                                }
-
-                                if (!RegExp(
-                                  r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                                ).hasMatch(value.trim())) {
-                                  return 'Please enter a valid email';
-                                }
-
-                                return null;
-                              },
-                            ),
-
-                            // PROGRAM
-                            _label('Program'),
-
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedProgram,
-                              isExpanded: true,
-                              decoration: _decoration(
-                                'Select program',
-                              ),
-                              dropdownColor: Colors.white,
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down,
-                                color: primaryColor,
-                              ),
-                              style: GoogleFonts.poppins(
-                                fontSize: 13,
-                                color: darkBlue,
-                              ),
-                              items: _programs.map((program) {
-                                return DropdownMenuItem<String>(
-                                  value: program,
-                                  child: Text(program),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _selectedProgram = value;
-                                  });
-                                }
-                              },
-                            ),
-
-                            const SizedBox(height: 19),
-
-                            // BLOCK YEAR
-                            _textField(
-                              label: 'Block Year',
-                              hint: 'Enter block year',
-                              controller: _blockController,
-                              validator: (value) {
-                                if (value == null ||
-                                    value.trim().isEmpty) {
-                                  return 'Please enter your block';
-                                }
-
-                                return null;
-                              },
-                            ),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
                             // CONTACT NUMBER
                             _textField(
@@ -617,14 +479,14 @@ Future<void> _pickProfileImage() async {
                               keyboardType: TextInputType.phone,
                               validator: (value) {
                                 final number = (value ?? '')
-                                    .replaceAll(' ', '');
+                                    .replaceAll(RegExp(r'[\s\-]'), '');
 
                                 if (number.isEmpty) {
                                   return null;
                                 }
 
                                 if (!RegExp(
-                                  r'^09[0-9]{9}$',
+                                  r'^(\+639|09)[0-9]{9}$',
                                 ).hasMatch(number)) {
                                   return 'Enter a valid mobile number';
                                 }

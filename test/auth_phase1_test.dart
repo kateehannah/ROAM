@@ -41,11 +41,7 @@ void main() {
       expect(emptyDefaults.role, 'student');
     });
 
-<<<<<<< HEAD
     test('toUpdateJson only sends self-editable fields and trims values', () {
-=======
-    test('toUpdateJson omits id and role and trims values', () {
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       const profile = UserProfile(
         id: 'user-123',
         fullName: '  Yela Cueto  ',
@@ -63,17 +59,12 @@ void main() {
       expect(updateMap.containsKey('id'), isFalse);
       expect(updateMap.containsKey('role'), isFalse);
       expect(updateMap['full_name'], 'Yela Cueto');
-<<<<<<< HEAD
       // Program / block / year level / SR-code are admin-assigned (never sent).
       expect(updateMap.containsKey('program'), isFalse);
       expect(updateMap.containsKey('block'), isFalse);
       expect(updateMap.containsKey('year_level'), isFalse);
       expect(updateMap.containsKey('school_id'), isFalse);
       expect(updateMap['avatar_url'], isNull);
-=======
-      expect(updateMap['program'], 'BS Computer Science');
-      expect(updateMap['block'], isNull);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
       expect(updateMap['contact'], '09171234567');
       expect(updateMap['office'], 'CICS Building');
     });

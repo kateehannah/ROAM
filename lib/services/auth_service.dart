@@ -1,10 +1,8 @@
-<<<<<<< HEAD
 import 'dart:typed_data';
 
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_profile.dart';
+import 'announcement_service.dart';
 import 'supabase_config.dart';
 
 /// Thrown when an authenticated account belongs to a different role portal.
@@ -174,7 +172,6 @@ class AuthService {
     await _client.auth.updateUser(UserAttributes(password: newPassword));
   }
 
-<<<<<<< HEAD
   /// Updates only the fields a user may edit themselves. Program, block, year level
   /// and SR-code come from the admin-managed enrollment roster.
   Future<UserProfile> updateProfile({
@@ -182,14 +179,6 @@ class AuthService {
     String? contact,
     String? office,
     String? avatarUrl,
-=======
-  Future<UserProfile> updateProfile({
-    required String fullName,
-    String? program,
-    String? block,
-    String? contact,
-    String? office,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   }) async {
     final user = currentUser;
     if (user == null) {
@@ -203,16 +192,9 @@ class AuthService {
       schoolId: existing?.schoolId,
       email: existing?.email ?? user.email ?? '',
       role: existing?.role ?? 'student',
-<<<<<<< HEAD
       contact: contact ?? existing?.contact,
       office: office ?? existing?.office,
       avatarUrl: avatarUrl ?? existing?.avatarUrl,
-=======
-      program: program ?? existing?.program,
-      block: block ?? existing?.block,
-      contact: contact ?? existing?.contact,
-      office: office ?? existing?.office,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     );
 
     final updated = await _client
@@ -226,7 +208,6 @@ class AuthService {
     return cachedProfile!;
   }
 
-<<<<<<< HEAD
   /// Uploads [bytes] as the signed-in user's profile picture and returns its URL.
   Future<String> uploadAvatar(Uint8List bytes) async {
     final user = currentUser;
@@ -234,14 +215,19 @@ class AuthService {
       throw const AuthException('No signed-in user.');
     }
 
+    final isPng = bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47;
     final path = '${user.id}/avatar.jpg';
     final storage = _client.storage.from('avatars');
     await storage.uploadBinary(
       path,
       bytes,
-      fileOptions: const FileOptions(
+      fileOptions: FileOptions(
         upsert: true,
-        contentType: 'image/jpeg',
+        contentType: isPng ? 'image/png' : 'image/jpeg',
       ),
     );
 
@@ -261,13 +247,12 @@ class AuthService {
     return getCurrentProfile(forceRefresh: true);
   }
 
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   Future<void> signOut() async {
     if (SupabaseConfig.isInitialized) {
       await _client.auth.signOut();
     }
     cachedProfile = null;
+    AnnouncementService.instance.clearCache();
   }
 }
 

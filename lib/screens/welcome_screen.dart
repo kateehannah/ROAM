@@ -1,10 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-<<<<<<< HEAD
 import 'admin_sign_in_screen.dart';
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import 'sign_in_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -17,12 +14,8 @@ class WelcomeScreen extends StatelessWidget {
   Widget _roleCard({
     required String title,
     required String description,
-<<<<<<< HEAD
     String? imagePath,
     IconData? icon,
-=======
-    required String imagePath,
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     required VoidCallback onTap,
   }) {
     return Material(
@@ -44,7 +37,6 @@ class WelcomeScreen extends StatelessWidget {
           ),
           child: Row(
             children: [
-<<<<<<< HEAD
               if (imagePath != null)
                 Image.asset(
                   imagePath,
@@ -58,14 +50,6 @@ class WelcomeScreen extends StatelessWidget {
                   height: 58,
                   child: Icon(icon, size: 40, color: borderColor),
                 ),
-=======
-              Image.asset(
-                imagePath,
-                width: 52,
-                height: 58,
-                fit: BoxFit.contain,
-              ),
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
               const SizedBox(width: 12),
 
@@ -238,7 +222,6 @@ class WelcomeScreen extends StatelessWidget {
                               );
                             },
                           ),
-<<<<<<< HEAD
 
                           const SizedBox(height: 18),
 
@@ -259,8 +242,6 @@ class WelcomeScreen extends StatelessWidget {
                               );
                             },
                           ),
-=======
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                         ],
                       ),
                     ),

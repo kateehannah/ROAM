@@ -3,10 +3,6 @@ import 'package:flutter/material.dart';
 import 'models/user_profile.dart';
 import 'screens/admin_home_screen.dart';
 import 'screens/admin_profile_screen.dart';
-<<<<<<< HEAD
-=======
-import 'screens/admin_sign_in_screen.dart';
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 import 'screens/faculty_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/landing_screen.dart';
@@ -59,19 +55,7 @@ class _RoamEntryPointState extends State<RoamEntryPoint> {
   }
 
   Widget _unauthenticatedHome() {
-<<<<<<< HEAD
     return const LandingScreen();
-=======
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 1024) {
-          return const AdminSignInScreen();
-        }
-
-        return const LandingScreen();
-      },
-    );
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   }
 
   @override

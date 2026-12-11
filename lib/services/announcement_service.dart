@@ -9,6 +9,14 @@ class AnnouncementService {
 
   static final AnnouncementService instance = AnnouncementService._();
 
+  String? _cacheUserId;
+  final Set<String> _sessionReadIds = <String>{};
+
+  void clearCache() {
+    _cacheUserId = null;
+    _sessionReadIds.clear();
+  }
+
   SupabaseClient get _client {
     if (!SupabaseConfig.isInitialized) {
       throw StateError('Supabase is not configured.');
@@ -19,6 +27,11 @@ class AnnouncementService {
   Future<List<Announcement>> getMyAnnouncements() async {
     final user = _client.auth.currentUser;
     if (user == null) return const [];
+
+    if (_cacheUserId != user.id) {
+      _cacheUserId = user.id;
+      _sessionReadIds.clear();
+    }
 
     final results = await Future.wait<dynamic>(<Future<dynamic>>[
       _client
@@ -37,6 +50,9 @@ class AnnouncementService {
         .map((row) => row['announcement_id'].toString())
         .toSet();
 
+    _sessionReadIds.addAll(readIds);
+    readIds.addAll(_sessionReadIds);
+
     return rows
         .map(
           (row) => Announcement.fromJson(
@@ -51,14 +67,26 @@ class AnnouncementService {
     final user = _client.auth.currentUser;
     if (user == null) return;
 
-    await _client.from('announcement_reads').upsert(
-      {
+    if (_cacheUserId != user.id) {
+      _cacheUserId = user.id;
+      _sessionReadIds.clear();
+    }
+    _sessionReadIds.add(announcementId);
+
+    try {
+      await _client.from('announcement_reads').insert({
         'announcement_id': announcementId,
         'user_id': user.id,
-      },
-      onConflict: 'announcement_id,user_id',
-      ignoreDuplicates: true,
-    );
+      });
+    } on PostgrestException catch (e) {
+      // Unique constraint (already marked read) is idempotent success.
+      if (e.code == '23505') return;
+      _sessionReadIds.remove(announcementId);
+      rethrow;
+    } catch (_) {
+      _sessionReadIds.remove(announcementId);
+      rethrow;
+    }
   }
 
   Future<int> unreadCount() async {

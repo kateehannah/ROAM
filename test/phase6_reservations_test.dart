@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:roam/models/user_profile.dart';
 import 'package:roam/screens/faculty_rooms_screen.dart';
 import 'package:roam/screens/home_screen.dart';
+import 'package:roam/services/auth_service.dart';
 
 void _setViewport(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1.0;
@@ -18,35 +20,15 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-<<<<<<< HEAD
   testWidgets('Student HomeScreen does NOT expose Rooms or My Requests (faculty only)', (tester) async {
-=======
-  testWidgets('Student HomeScreen exposes Rooms and My Requests and opens them', (tester) async {
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     _setViewport(tester, const Size(390, 844));
 
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
     await tester.pump();
 
-<<<<<<< HEAD
     expect(find.text('Rooms'), findsNothing);
     expect(find.text('My Requests'), findsNothing);
     expect(find.text('Schedule'), findsWidgets);
-=======
-    expect(find.text('Rooms'), findsOneWidget);
-    expect(find.text('My Requests'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.ensureVisible(find.text('My Requests'));
-    await tester.tap(find.text('My Requests'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Bookings'), findsOneWidget);
-    expect(find.text('All'), findsOneWidget);
-    expect(find.text('Pending'), findsOneWidget);
-    expect(find.text('Approved'), findsOneWidget);
-    expect(find.text('Rejected'), findsOneWidget);
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
     expect(tester.takeException(), isNull);
   });
 
@@ -75,6 +57,32 @@ void main() {
     await tester.tap(find.text('All'));
     await tester.pump();
     expect(find.text('No bookings yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Student opening FacultyRoomsScreen sees Access Restricted pop-up', (tester) async {
+    _setViewport(tester, const Size(390, 844));
+    AuthService.instance.cachedProfile = const UserProfile(
+      id: 'student-test',
+      fullName: 'Test Student',
+      email: 'student@cics.edu.ph',
+      role: 'student',
+    );
+    addTearDown(() {
+      AuthService.instance.cachedProfile = null;
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FacultyRoomsScreen(initialPage: 'bookings')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Access Restricted'), findsOneWidget);
+    expect(
+      find.text('Room bookings and reservations are available to faculty members only.'),
+      findsWidgets,
+    );
+    expect(find.text('Go Back'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

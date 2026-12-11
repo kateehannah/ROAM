@@ -256,11 +256,7 @@ const SizedBox(height: 18),
                       // FULL NAME
                       _field(
                         label: 'Full name',
-<<<<<<< HEAD
                         hint: 'Full name as in your enrollment record',
-=======
-                        hint: 'Enter full name',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
                         controller: _nameController,
                         validator: (value) {
                           if (value == null ||

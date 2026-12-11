@@ -6,10 +6,6 @@ import '../services/auth_service.dart';
 import '../services/room_service.dart';
 import '../services/supabase_config.dart';
 import 'help_support_screen.dart';
-<<<<<<< HEAD
-=======
-import 'edit_profile_screen.dart';
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
 // CLASS DATA MODEL
 class ScheduleClass {
@@ -32,23 +28,15 @@ class ScheduleClass {
 
 class ScheduleScreen extends StatefulWidget {
   final bool hasValidBlock;
-<<<<<<< HEAD
 
   /// Optional. When omitted, the signed-in student's admin-assigned block is
   /// loaded from their profile (there is no default block).
   final String? block;
-=======
-  final String block;
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
   const ScheduleScreen({
     super.key,
     this.hasValidBlock = true,
-<<<<<<< HEAD
     this.block,
-=======
-this.block = 'CS 3103',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
   });
 
   @override
@@ -86,7 +74,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     super.initState();
 
     _hasValidBlock = widget.hasValidBlock;
-<<<<<<< HEAD
     _currentBlock = (widget.block ?? '').trim();
     _isLoading = true;
     _init();
@@ -126,14 +113,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
       return;
     }
-=======
-    _currentBlock = widget.block;
-    _loadSchedule();
-  }
-
-  Future<void> _loadSchedule() async {
-    if (!SupabaseConfig.isInitialized || !_hasValidBlock) return;
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
 
     setState(() {
       _isLoading = true;
@@ -484,7 +463,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         height: 48,
         child: ElevatedButton(
   onPressed: () async {
-<<<<<<< HEAD
     setState(() {
       _isLoading = true;
       _hasValidBlock = true;
@@ -492,51 +470,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     await _resolveBlockFromProfile(recheck: true);
     await _loadSchedule();
   },
-=======
-  final result = await Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => EditProfileScreen(
-        block: _currentBlock,
-      ),
-    ),
-  );
-
-  if (!mounted) return;
-
-  if (result is Map && result['block'] is String) {
-    final nextBlock = (result['block'] as String).trim().toUpperCase();
-    final nextName = (result['fullName'] as String?)?.trim();
-    final nextProgram = (result['program'] as String?)?.trim();
-    final nextContact = (result['contact'] as String?)?.trim();
-
-    if (SupabaseConfig.isInitialized &&
-        AuthService.instance.currentUser != null &&
-        nextBlock.isNotEmpty) {
-      try {
-        final cached = AuthService.instance.cachedProfile;
-        await AuthService.instance.updateProfile(
-          fullName: (nextName != null && nextName.isNotEmpty)
-              ? nextName
-              : (cached?.fullName ?? ''),
-          program: nextProgram,
-          block: nextBlock,
-          contact: nextContact,
-        );
-      } catch (_) {
-        // Keep local block update if remote profile sync fails.
-      }
-      if (!mounted) return;
-    }
-
-    setState(() {
-      _currentBlock = nextBlock;
-      _hasValidBlock = _currentBlock.isNotEmpty;
-    });
-    _loadSchedule();
-  }
-},
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF2B6D86),
             foregroundColor: Colors.white,
@@ -546,11 +479,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
           ),
           child: Text(
-<<<<<<< HEAD
             'Check again',
-=======
-            'Edit program and block',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
             style: GoogleFonts.poppins(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -630,16 +559,11 @@ Widget _wrongBlockCard() {
           const SizedBox(height: 10),
 
           Text(
-<<<<<<< HEAD
             'You are not assigned to a block yet. Your block and '
             'schedule are set by the admin from the enrollment list. '
             'Make sure your name and SR-code (Profile > Edit profile) '
             'match your enrollment record, then tap Check again, '
             'or contact support.',
-=======
-            'Block $_currentBlock does not match an '
-            'enrolled block, so no classes are shown.',
->>>>>>> b24862aa631c95905f89f309a399e70c2a47aa5c
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
               fontSize: 12,
