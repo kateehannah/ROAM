@@ -57,7 +57,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Future<void> _loadDashboard() async {
-    if (!SupabaseConfig.isInitialized) return;
+    if (!SupabaseConfig.isInitialized ||
+        AuthService.instance.currentUser == null) {
+      return;
+    }
 
     setState(() {
       _loading = true;
@@ -122,7 +125,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Future<void> _openFeature(String feature) async {
     await AdminNavigation.open(context, feature);
 
-    if (mounted) {
+    if (mounted && AuthService.instance.currentUser != null) {
       setState(() {});
       await _loadDashboard();
     }
